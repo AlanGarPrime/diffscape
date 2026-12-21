@@ -1,6 +1,6 @@
 {
   "name": "@pr-atlas/render",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Renders pr-atlas change maps: interactive single-file HTML, browser viewer, Mermaid preview",
   "license": "MIT",
   "type": "module",
