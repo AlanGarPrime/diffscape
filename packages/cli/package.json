@@ -1,0 +1,35 @@
+{
+  "name": "pr-atlas",
+  "version": "0.0.0",
+  "description": "Change maps for reviewing large, AI-written pull requests",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pr-atlas": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "pull-request",
+    "code-review",
+    "dependency-graph",
+    "ai",
+    "claude-code"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@pr-atlas/core": "workspace:*"
+  }
+}

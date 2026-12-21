@@ -1,0 +1,214 @@
+# pr-atlas — design
+
+Status: draft, written after the requirements interview on 2026-12-21. Pilot project:
+[web-audio-api-lab-react](https://github.com/AlanGarPrime/web-audio-api-lab-react).
+
+## Problem
+
+AI agents produce pull requests faster than people can review them. A typical AI-written PR
+touches dozens of files across modules, and the diff view is a flat list of files: it does not
+show how the changed files relate, which exported APIs changed, or what else depends on them.
+Reviews become superficial and side effects surface after merge.
+
+## Goal
+
+Every pull request gets a **change map**: a horizontal tree of the file structure that shows
+only the affected paths, dependency links between files, changed exported symbols, unchanged
+files that depend on changed ones ("impacted"), and — when an agent prepared the PR — groups of
+changes with a suggested review order.
+
+Non-goals: replacing code review, judging code quality, running AI in CI.
+
+## Decisions
+
+| Topic | Decision |
+| --- | --- |
+| AI agent | Claude Code only (skills in `SKILL.md` format, shipped as a plugin) |
+| Packaging | Claude Code plugin with skills + npm package with the CLI, one public MIT monorepo |
+| Who builds the graph | Deterministic code (the CLI). AI never decides what links to what |
+| AI in CI | None. CI builds the structural map for every PR, including PRs opened by hand |
+| Semantic layer (groups, review order) | Added by a skill on the developer's machine, stored as a hidden block in the PR description, picked up by CI |
+| What the project repo stores | Only module descriptions (`.pr-atlas/`); the graph is computed on the fly |
+| Granularity (v1) | Files + changed exported symbols; no call graph |
+| Per-PR data | JSON in a service branch of the same repo (`pr-atlas-data`, `prs/<number>.json`) |
+| Where reviewers see it | PR comment with a Mermaid preview and a link to the interactive HTML map, Checks summary; later a Chrome/Edge extension and a React component for the owner's project-management system |
+| Languages | TypeScript/JavaScript first; Python, C#, Go later |
+| First milestone | CLI → CI → PR comment on the pilot project |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph dev["Developer machine"]
+    skill["Skill pr-atlas:pr"] --> cli1["CLI: pr-atlas pr"]
+    skill --> intent["Intent block in PR description"]
+  end
+  subgraph ci["CI (GitHub Action)"]
+    cli2["CLI: pr-atlas pr + publish"]
+  end
+  intent --> cli2
+  cli2 --> data["Branch pr-atlas-data: prs/N.json"]
+  cli2 --> html["Single-file HTML map (artifact)"]
+  cli2 --> comment["PR comment: Mermaid preview + link"]
+  cli2 --> checks["Check run summary"]
+  data --> ext["Chrome/Edge extension"]
+  data --> react["React component"]
+```
+
+The CLI is the single source of truth: skills and CI call the same commands, so a map built
+locally and one built in CI agree.
+
+## Contracts
+
+These are read by code outside this repo, so they are versioned. See the rules in
+[CLAUDE.md](../CLAUDE.md#contracts-versioned--never-change-silently).
+
+### 1. PR map JSON (`schema: 1`)
+
+Defined in [packages/core/src/schema.ts](../packages/core/src/schema.ts). One document per PR
+head commit:
+
+- `base` / `head` — refs and SHAs that were compared (merge-base comparison, like a PR diff).
+- `files[]` — every file on the map with `status`: `added`, `modified`, `deleted`, `renamed`
+  (changed in the PR), `impacted` (unchanged, depends on a changed file) or `context` (shown
+  only to connect the picture). Changed files carry `additions`, `deletions` and `symbols[]`
+  (changed exported symbols: name, kind, added/modified/removed).
+- `edges[]` — `from` imports `to`, with kind (`import`, `type-import`, `re-export`,
+  `dynamic-import`) and imported names. Only edges with at least one changed end are kept.
+- `groups[]` — review groups from the intent block, empty when the PR has none.
+
+### 2. Intent block in the PR description
+
+The skill writes the semantic layer into the PR description as an HTML comment, which GitHub
+does not render:
+
+```text
+<!-- pr-atlas:intent
+{ "schema": 1, "headSha": "…", "summary": "…", "groups": [ … ] }
+-->
+```
+
+Implemented in [packages/core/src/intent-block.ts](../packages/core/src/intent-block.ts).
+`--` inside the JSON is escaped so the comment can never be closed early. `headSha` lets CI
+mark the groups as possibly stale when more commits were pushed after the skill ran.
+
+### 3. Module descriptions (`.pr-atlas/` in the project repo)
+
+```text
+.pr-atlas/
+  config.json            # languages, source roots, ignore globs, impact depth
+  modules/
+    audio-engine.md      # one file per module
+```
+
+Each module file has front matter (`id`, `title`, `paths` globs) and a short human-editable
+description of the module's role. Written by `pr-atlas:init`, refreshed by
+`pr-atlas:describe`, reviewed like any other code. One file per module keeps parallel PRs
+from conflicting.
+
+### 4. Data branch
+
+Branch `pr-atlas-data` (orphan, no code), file `prs/<number>.json` overwritten on every push;
+git history keeps earlier versions. Readers fetch it through the vendor API with the same
+access rights as the code. The same layout works on GitLab and Bitbucket.
+
+## Components
+
+### CLI (`pr-atlas`)
+
+| Command | Purpose | Stage |
+| --- | --- | --- |
+| `pr-atlas index` | Build the project dependency graph | 1 |
+| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON | 1 |
+| `pr-atlas render <map.json>` | Single-file HTML and Mermaid preview | 2 |
+| `pr-atlas publish` | Data branch, PR comment, check run | 3 |
+| `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
+| `pr-atlas init` | Create `.pr-atlas/` and the CI workflow in a project | 4 |
+
+Runs via `pnpm dlx pr-atlas …` or as a dev dependency. Minimal runtime dependencies.
+
+### Skills (Claude Code plugin)
+
+- **`pr-atlas:init`** — once per project: runs `pr-atlas init`, reads the code, writes module
+  descriptions, adds the workflow.
+- **`pr-atlas:describe`** — refreshes module descriptions when the structure changed.
+- **`pr-atlas:pr`** — before or after a PR is opened: runs `pr-atlas pr`, groups the changes by
+  intent, chooses a review order and writes the intent block. Designed to be called from other
+  skills that prepare PRs; it can also return the block instead of writing it, so a calling
+  skill can include it in the PR body it creates.
+
+There is no CI skill: CI has no agent. CI is a GitHub Action calling the same CLI.
+
+### GitHub Action
+
+Runs on `pull_request` (`opened`, `synchronize`, `reopened`, `edited` — the last one picks up a
+new intent block). Permissions: `contents: write` (data branch), `pull-requests: write`
+(comment), `checks: write`. Steps: build the map, merge the intent block, push
+`prs/<n>.json`, upload the HTML map as a non-zipped artifact, create or update one sticky
+comment, write the check-run summary.
+
+### Rendering and viewers
+
+- `@pr-atlas/render` — framework-agnostic renderer: ELK.js layered layout (folders as compound
+  nodes, left to right) drawn as SVG. Collapsed folders merge their links into one edge with
+  a count.
+- Single-file HTML (renderer + data inlined) — the artifact linked from the PR comment.
+- `@pr-atlas/react` — React component plus a loader for the data branch, for the owner's
+  React-based project-management system.
+- Chrome/Edge extension (Manifest V3) — adds a "Change map" view to GitHub PR pages.
+
+### Analysis
+
+- TypeScript/JavaScript via the TypeScript compiler API, honouring `tsconfig` path aliases
+  (the pilot uses `@/`). TypeScript 7 is a native compiler without the classic in-process
+  JS API, so analysis uses TypeScript 6.x as a library dependency (to revisit when the
+  TypeScript 7 API is stable). The repo itself builds with TypeScript 7.
+- Changed symbols: exported declarations compared between base and head by a normalized
+  hash of their text.
+- Impact: reverse dependency edges from changed files, depth 1 by default (configurable).
+- Other languages through a language-adapter interface, implemented with tree-sitter.
+
+## Packages
+
+| Package | Status |
+| --- | --- |
+| `@pr-atlas/core` — contracts and analysis | stage 0: contracts only |
+| `pr-atlas` — CLI | stage 0: command skeleton |
+| `@pr-atlas/render` | planned, stage 2 |
+| `@pr-atlas/github-action` (or `action/` folder) | planned, stage 3 |
+| `plugin/` — Claude Code plugin | planned, stage 4 |
+| `extension/` — Chrome/Edge | planned, stage 5 |
+| `@pr-atlas/react` | planned, stage 6 |
+
+## Roadmap
+
+| Stage | Result | Done when |
+| --- | --- | --- |
+| 0 | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
+| 1 | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
+| 2 | Renderer + single-file HTML | The pilot's map opens in a browser |
+| 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file |
+| 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
+| 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
+| 6 | React component | The map renders as a tab in the project-management system |
+| 7 | Python, C#, Go | Maps for projects in those languages |
+
+Stages 0–4 make the first usable version.
+
+## Open questions
+
+- npm org `@pr-atlas` must be created by the owner before the first publish.
+- GitHub repository not created yet (expected `AlanGarPrime/pr-atlas`).
+- `gh` CLI is not installed on the owner's machine; stage 4 needs it (or a token) to edit PR
+  descriptions.
+- How the React project-management system authenticates to GitHub (stage 6).
+
+## Prior art
+
+- [tapioca24/changemap](https://github.com/tapioca24/changemap) — local interactive viewer of
+  changed files and their direct dependencies (TypeScript, Go). No CI, PR integration, symbols
+  or grouping. Worth reading for its TypeScript dependency analysis.
+- [code-review-graph](https://pypi.org/project/code-review-graph) — tree-sitter graph and
+  blast radius for AI agents, GitHub-only PR comment.
+- [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) — dependency graphs of
+  changed files for JS/TS as Mermaid.

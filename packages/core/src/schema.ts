@@ -1,0 +1,124 @@
+/**
+ * Data contracts of pr-atlas.
+ *
+ * These types describe JSON that leaves this repository: it is written by CI in other
+ * projects and read by the renderer, the browser extension and embedded components.
+ * Adding optional fields is safe; anything else needs a new schema version
+ * (see CLAUDE.md, "Contracts").
+ */
+
+/** Version of the PR map document ({@link PrMap}). */
+export const PR_MAP_SCHEMA_VERSION = 1;
+
+/** Version of the intent block written into PR descriptions ({@link PrIntent}). */
+export const INTENT_SCHEMA_VERSION = 1;
+
+/** How a file changed in the pull request. */
+export type ChangeStatus = "added" | "modified" | "deleted" | "renamed";
+
+/**
+ * Status of a file on the map.
+ * - a {@link ChangeStatus}: the file changed in the PR;
+ * - `impacted`: unchanged, but depends on a changed file;
+ * - `context`: unchanged, shown only to connect the picture.
+ */
+export type FileStatus = ChangeStatus | "impacted" | "context";
+
+export type SymbolKind =
+  | "function"
+  | "class"
+  | "component"
+  | "hook"
+  | "type"
+  | "interface"
+  | "enum"
+  | "variable"
+  | "other";
+
+/** An exported symbol whose declaration changed between base and head. */
+export interface SymbolChange {
+  name: string;
+  kind: SymbolKind;
+  status: "added" | "modified" | "removed";
+}
+
+export interface FileNode {
+  /** Repository-relative path with forward slashes, e.g. `src/lib/audio/engine.ts`. */
+  path: string;
+  status: FileStatus;
+  /** Path at base, for renamed files. */
+  previousPath?: string;
+  /** Language id, e.g. `typescript`. Absent for files outside dependency analysis. */
+  language?: string;
+  /** Id of the module from `.pr-atlas/modules/` that owns this file. */
+  module?: string;
+  /** Lines added / removed; only for changed files. */
+  additions?: number;
+  deletions?: number;
+  /** Changed exported symbols; only for changed files of analysed languages. */
+  symbols?: SymbolChange[];
+  /** For `impacted` files: number of dependency hops to the nearest changed file. */
+  impactDepth?: number;
+}
+
+export type EdgeKind = "import" | "type-import" | "re-export" | "dynamic-import";
+
+/** `from` depends on `to`. Only edges with at least one changed end are kept. */
+export interface Edge {
+  from: string;
+  to: string;
+  kind: EdgeKind;
+  /** Imported names, when known. */
+  names?: string[];
+}
+
+/** A group of related changes, reviewed together. Produced by an agent skill. */
+export interface ReviewGroup {
+  id: string;
+  title: string;
+  /** Why these changes belong together / what to look for. */
+  rationale?: string;
+  /** Paths of the files in this group. */
+  files: string[];
+  /** Suggested review order, starting at 1. */
+  order: number;
+}
+
+export interface CommitRef {
+  /** Branch or ref name, when known. */
+  ref?: string;
+  sha: string;
+}
+
+/** The change map of one pull request at one head commit. */
+export interface PrMap {
+  schema: typeof PR_MAP_SCHEMA_VERSION;
+  tool: { name: "pr-atlas"; version: string };
+  repo: {
+    provider: "github" | "gitlab" | "bitbucket" | "local";
+    owner?: string;
+    name?: string;
+  };
+  pr?: { number: number; title?: string; url?: string };
+  /** Compared like a PR diff: changes on `head` since its merge base with `base`. */
+  base: CommitRef;
+  head: CommitRef;
+  /** ISO 8601 timestamp. */
+  generatedAt: string;
+  files: FileNode[];
+  edges: Edge[];
+  /** Review groups from the intent block; empty when the PR has none. */
+  groups: ReviewGroup[];
+  /** Set when the intent block was written for an older head commit. */
+  intentStale?: boolean;
+}
+
+/** Semantic layer written by the `pr-atlas:pr` skill into the PR description. */
+export interface PrIntent {
+  schema: typeof INTENT_SCHEMA_VERSION;
+  /** Head commit the intent was computed for. */
+  headSha?: string;
+  /** One-paragraph summary of what the PR does. */
+  summary?: string;
+  groups: ReviewGroup[];
+}

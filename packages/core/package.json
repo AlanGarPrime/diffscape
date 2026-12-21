@@ -1,0 +1,28 @@
+{
+  "name": "@pr-atlas/core",
+  "version": "0.0.0",
+  "description": "Data contracts and analysis engine for pr-atlas change maps",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "directory": "packages/core"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}
