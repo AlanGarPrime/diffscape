@@ -1,0 +1,15 @@
+{
+  "name": "pr-atlas",
+  "owner": {
+    "name": "Alexander Garkavenko",
+    "url": "https://github.com/AlanGarPrime"
+  },
+  "description": "pr-atlas: change maps for reviewing large, AI-written pull requests.",
+  "plugins": [
+    {
+      "name": "pr-atlas",
+      "source": "./",
+      "description": "Groups a pull request's changes by intent and writes a review order that the pr-atlas map and PR comment show."
+    }
+  ]
+}

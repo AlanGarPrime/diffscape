@@ -349,6 +349,7 @@ class ChangeMapView {
     } else if (node?.item.kind === "folder") {
       panel.append(...this.folderDetails(node.item));
     } else {
+      if (this.map.summary) panel.prepend(el("h3", undefined, "About this pull request"), el("p", undefined, this.map.summary));
       panel.append(
         el("h3", undefined, "How to read the map"),
         el("p", "pa-hint", "Every changed file sits in the right-hand column under its folders. Arcs are imports: they run from the file that imports to the file it imports."),

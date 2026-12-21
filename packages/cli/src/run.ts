@@ -1,37 +1,70 @@
+import { spawnSync } from "node:child_process";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { PR_MAP_SCHEMA_VERSION, applyIntent, buildPrMap, buildProjectIndex, type PrMap } from "@pr-atlas/core";
+import {
+  Git,
+  INTENT_SCHEMA_VERSION,
+  PR_MAP_SCHEMA_VERSION,
+  applyIntent,
+  applyIntentData,
+  buildPrMap,
+  buildProjectIndex,
+  checkIntent,
+  encodeIntentBlock,
+  extractIntentBlock,
+  parseIntent,
+  parseRemote,
+  upsertIntentBlock,
+  type PrIntent,
+  type PrMap,
+} from "@pr-atlas/core";
 import {
   DEFAULT_DATA_BRANCH,
   GitHubClient,
   checkRunPayload,
   commentBody,
+  compareUrl,
+  findOpenPullRequest,
+  getPullRequest,
   publishMap,
   readPullRequestEvent,
+  writeIntent,
   type PullRequestContext,
+  type PullRequestInfo,
+  type PullRequestRef,
   type PublishTarget,
 } from "@pr-atlas/github";
-import { renderHtml, renderMermaidMarkdown, renderSummaryMarkdown } from "@pr-atlas/render";
+import { renderBrief, renderHtml, renderMermaidMarkdown, renderSummaryMarkdown } from "@pr-atlas/render";
 
 export interface Io {
   out(text: string): void;
   err(text: string): void;
-  /** Reads standard input (for `render -`). */
+  /** Reads standard input (for `render -`, `intent check -`). */
   stdin?(): Promise<string>;
   /** Environment variables (GITHUB_TOKEN and friends). Default: process.env. */
   env?: Record<string, string | undefined>;
   /** HTTP client for the GitHub API. Default: global fetch. */
   fetch?: typeof fetch;
+  /** Token of a signed-in GitHub CLI, the last resort for `intent write`. */
+  ghToken?(): string | undefined;
 }
 
 const processIo: Io = {
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
   stdin: () => readStream(process.stdin),
+  ghToken: () => {
+    const result = spawnSync("gh", ["auth", "token"], { encoding: "utf8", timeout: 10_000 });
+    const token = result.status === 0 ? result.stdout.trim() : "";
+    return token === "" ? undefined : token;
+  },
 };
+
+/** URLs longer than this may be cut by browsers or GitHub; paste the block instead. */
+const MAX_URL = 8000;
 
 const require = createRequire(import.meta.url);
 export const VERSION = (require("../package.json") as { version: string }).version;
@@ -67,15 +100,19 @@ const COMMANDS: Command[] = [
       "  --deps                Also show unchanged files that changed files import",
       "  --no-diffs            Leave out diffs, symbol diffs and usages (smaller map)",
       "  --max-diff-lines <n>  Diff lines kept in the whole map (default: 6000; 400 per file)",
+      "  --intent <file>       Review groups to show, from an intent file (see pr-atlas intent)",
       "  --repo <path>         Repository directory (default: current directory)",
       "  --out <file>          Write JSON to a file instead of stdout",
       "  --html <file>         Also write the interactive HTML map",
+      "  --brief               Print a compact text summary for agents instead of JSON",
       "  --compact             Single-line JSON",
     ],
     options: {
       repo: { type: "string" },
       out: { type: "string" },
       html: { type: "string" },
+      brief: { type: "boolean" },
+      intent: { type: "string" },
       compact: { type: "boolean" },
       base: { type: "string" },
       head: { type: "string" },
@@ -118,8 +155,13 @@ const COMMANDS: Command[] = [
         map = intent.map;
         if (intent.warning) io.err(`pr-atlas: ${intent.warning}\n`);
       }
+      if (typeof values["intent"] === "string") {
+        const check = checkIntent(await readIntentFile(values["intent"], io), map);
+        reportCheck(check.errors, check.warnings, io);
+        map = applyIntentData(map, check.intent);
+      }
       if (typeof values["html"] === "string") await writeOutput(values["html"], await renderHtml(map), io);
-      await emit(json(map, values), values, io);
+      await emit(values["brief"] ? renderBrief(map) : json(map, values), values, io);
       return 0;
     },
   },
@@ -172,8 +214,7 @@ const COMMANDS: Command[] = [
     run: async (values, positionals, io) => {
       const [input] = positionals;
       if (input === undefined || positionals.length > 1) throw new Error("expects one map file (or - for stdin)");
-      const source = input === "-" ? await (io.stdin ?? processIo.stdin!)() : await readFile(resolve(input), "utf8");
-      const map = parseMap(source, input);
+      const map = parseMap(await readInput(input, io), input);
 
       if (typeof values["mermaid"] === "string") {
         const maxFiles =
@@ -252,12 +293,7 @@ const COMMANDS: Command[] = [
 
       const token = env["GITHUB_TOKEN"];
       if (!token) throw new Error("GITHUB_TOKEN is not set (in Actions: env: GITHUB_TOKEN: ${{ github.token }})");
-      const client = new GitHubClient({
-        token,
-        ...(env["GITHUB_API_URL"] ? { apiUrl: env["GITHUB_API_URL"] } : {}),
-        ...(io.fetch ? { fetch: io.fetch } : {}),
-      });
-      const report = await publishMap(client, map, target, options);
+      const report = await publishMap(githubClient(env, io, token), map, target, options);
 
       if (report.data) io.err(`pr-atlas: wrote ${report.data.branch}:${report.data.path}${report.data.createdBranch ? " (created the branch)" : ""}\n`);
       if (report.check) io.err(`pr-atlas: check run ${report.check.url}\n`);
@@ -278,7 +314,143 @@ const COMMANDS: Command[] = [
       return report.errors.length > 0 ? 1 : 0;
     },
   },
-  { name: "intent", stage: 4, summary: "Read or write the intent block in a PR description" },
+  {
+    name: "intent",
+    stage: 4,
+    summary: "Check review groups and put them into a PR description (the intent block)",
+    usage: [
+      "pr-atlas intent check <intent.json | -> [options]   Check the groups against the PR's changes",
+      "pr-atlas intent block <intent.json | -> [options]   Print the block for a PR description",
+      "pr-atlas intent write <intent.json | -> [--pr <n>]  Put the block into the PR description on GitHub",
+      "pr-atlas intent read [--pr <n>]                     Find the PR and print its intent as JSON",
+      "",
+      'An intent file: { "schema": 1, "summary": "...", "groups": [',
+      '  { "id": "engine-api", "title": "...", "rationale": "...", "files": ["src/a.ts"], "order": 1 } ] }',
+      "Every path must be on the PR's map; every changed file should be in a group.",
+      "",
+      "  --base <ref>           Target branch (default: the PR's for write, else origin/HEAD, origin/main, main)",
+      "  --head <ref>           Branch or commit with the changes (default: HEAD)",
+      "  --repo <path>          Repository directory (default: current directory)",
+      "  --pr <number>          Pull request (write, read; default: the open PR of the checked-out branch)",
+      "  --repository <o/name>  GitHub repository (default: the origin remote)",
+      "  --body-file <file>     block: print this PR description with the block put in",
+      "  --compare-url          block: print a link that opens a new pull request with the",
+      "                         description filled in (the branch must be pushed)",
+      "  --out <file>           Write the output to a file instead of stdout",
+      "",
+      "write needs a token: GITHUB_TOKEN or GH_TOKEN, or a signed-in GitHub CLI (gh auth login).",
+      "read works without one for public repositories.",
+    ],
+    positionals: true,
+    options: {
+      base: { type: "string" },
+      head: { type: "string" },
+      repo: { type: "string" },
+      pr: { type: "string" },
+      repository: { type: "string" },
+      "body-file": { type: "string" },
+      "compare-url": { type: "boolean" },
+      out: { type: "string" },
+    },
+    run: async (values, positionals, io) => {
+      const [action, input, ...extra] = positionals;
+      const env = io.env ?? process.env;
+      const git = new Git(repoDir(values));
+      const token = (): string | undefined => env["GITHUB_TOKEN"] || env["GH_TOKEN"] || io.ghToken?.();
+
+      if (action === "read") {
+        if (input !== undefined) throw new Error("read takes no file");
+        const found = await findPull(values, git, githubClient(env, io, token()), io);
+        if (!found) return 0;
+        const intent = extractIntentBlock(found.pull.body);
+        if (!intent) {
+          io.err("pr-atlas: it has no intent block yet\n");
+          return 0;
+        }
+        await emit(json(intent, values), values, io);
+        return 0;
+      }
+      if (action !== "check" && action !== "block" && action !== "write") {
+        throw new Error("expects an action: check, block, write or read");
+      }
+      if (input === undefined || extra.length > 0) throw new Error(`${action} expects one intent file (or - for stdin)`);
+      const intent = await readIntentFile(input, io);
+
+      let base = typeof values["base"] === "string" ? values["base"] : undefined;
+      let target: { client: GitHubClient; found: FoundPull } | undefined;
+      if (action === "write") {
+        const secret = token();
+        if (!secret) {
+          throw new Error(
+            "needs a GitHub token: set GITHUB_TOKEN or GH_TOKEN, or sign in with the GitHub CLI (gh auth login). " +
+              "Without one, print the block with `pr-atlas intent block` and paste it into the description.",
+          );
+        }
+        const client = githubClient(env, io, secret);
+        const found = await findPull(values, git, client, io);
+        if (!found) throw new Error("no pull request to write to: open one first or pass --pr <number>");
+        target = { client, found };
+        // Compare against the PR's own target branch unless told otherwise.
+        const remoteBase = `origin/${found.pull.baseRef}`;
+        base ??= (await git.refExists(remoteBase)) ? remoteBase : found.pull.baseRef;
+      }
+
+      const map = await buildPrMap({
+        cwd: git.cwd,
+        ...(base !== undefined ? { base } : {}),
+        ...(typeof values["head"] === "string" ? { head: values["head"] } : {}),
+        diffs: false,
+        impactDepth: 1,
+        toolVersion: VERSION,
+      });
+      const check = checkIntent(intent, map);
+      reportCheck(check.errors, check.warnings, io);
+      if (check.errors.length > 0) return 1;
+
+      if (action === "check") {
+        const changed = map.files.filter((file) => file.status !== "impacted" && file.status !== "context").length;
+        const groups = check.intent.groups.length;
+        io.out(
+          `OK: ${groups} ${groups === 1 ? "group covers" : "groups cover"} ${changed - check.uncovered.length} of ${changed} changed files ` +
+            `(${map.base.ref} @ ${map.base.sha.slice(0, 7)} -> ${map.head.ref} @ ${map.head.sha.slice(0, 7)})\n`,
+        );
+        return 0;
+      }
+
+      if (action === "block") {
+        const body =
+          typeof values["body-file"] === "string"
+            ? upsertIntentBlock(await readFile(resolve(values["body-file"]), "utf8"), check.intent)
+            : `${encodeIntentBlock(check.intent)}\n`;
+        if (!values["compare-url"]) {
+          await emit(body, values, io);
+          return 0;
+        }
+        const { owner, repo } = await githubRepository(values, git);
+        const base = await branchName(git, map.base.ref ?? "origin/HEAD");
+        const head = typeof values["head"] === "string" ? await branchName(git, values["head"]) : await git.symbolicRef("HEAD");
+        if (!head) throw new Error("HEAD is detached: pass --head <branch>");
+        const pushed = (await git.refExists(`origin/${head}`)) && (await git.resolve(`origin/${head}`)) === map.head.sha;
+        if (!pushed) io.err(`pr-atlas: warning: push the branch first (git push -u origin ${head}); GitHub opens pull requests only for pushed branches\n`);
+        const url = compareUrl({ owner, repo, base, head, body, ...(env["GITHUB_SERVER_URL"] ? { serverUrl: env["GITHUB_SERVER_URL"] } : {}) });
+        if (url.length > MAX_URL) io.err("pr-atlas: warning: the link is very long and may be cut; paste the block into the description instead\n");
+        await emit(`${url}\n`, values, io);
+        return 0;
+      }
+
+      if (!target) throw new Error("unreachable: write without a pull request");
+      const result = await writeIntent(target.client, target.found.ref, check.intent);
+      if (result.pull.headSha !== map.head.sha) {
+        io.err(
+          `pr-atlas: warning: the pull request is at ${result.pull.headSha.slice(0, 7)} but the groups were checked against ` +
+            `${map.head.sha.slice(0, 7)}; push your commits or check out the PR branch, then run this again\n`,
+        );
+      }
+      io.err(`pr-atlas: ${result.changed ? "wrote the intent block into" : "the intent block is already up to date in"} ${result.pull.url}\n`);
+      io.out(`${result.pull.url}\n`);
+      return 0;
+    },
+  },
   { name: "init", stage: 4, summary: "Set up .pr-atlas/ and the CI workflow in a project" },
 ];
 
@@ -409,10 +581,7 @@ function publishTarget(
   const named =
     typeof values["repository"] === "string" ? values["repository"] : event ? undefined : env["GITHUB_REPOSITORY"];
   if (named) {
-    const slash = named.lastIndexOf("/");
-    if (slash <= 0 || slash === named.length - 1) throw new Error(`--repository must look like owner/name, got "${named}"`);
-    owner = named.slice(0, slash);
-    repo = named.slice(slash + 1);
+    ({ owner, repo } = splitRepository(named));
   } else {
     owner = event?.owner ?? map.repo.owner;
     repo = event?.repo ?? map.repo.name;
@@ -421,6 +590,88 @@ function publishTarget(
   const number = event?.number ?? map.pr?.number;
   if (number === undefined) throw new Error("The map has no pull request number: build it with --pr or --event");
   return { owner, repo, number, headSha: map.head.sha };
+}
+
+async function readInput(input: string, io: Io): Promise<string> {
+  return input === "-" ? await (io.stdin ?? processIo.stdin!)() : await readFile(resolve(input), "utf8");
+}
+
+/** Reads an intent file; `schema` may be left out (the current version is assumed). */
+async function readIntentFile(input: string, io: Io): Promise<PrIntent> {
+  const source = await readInput(input, io);
+  let data: unknown;
+  try {
+    data = JSON.parse(source);
+  } catch (error) {
+    throw new Error(`${input} is not valid JSON: ${(error as Error).message}`);
+  }
+  if (typeof data === "object" && data !== null && !Array.isArray(data) && !("schema" in data)) {
+    data = { schema: INTENT_SCHEMA_VERSION, ...data };
+  }
+  return parseIntent(data);
+}
+
+function reportCheck(errors: readonly string[], warnings: readonly string[], io: Io): void {
+  for (const error of errors) io.err(`pr-atlas: error: ${error}\n`);
+  for (const warning of warnings) io.err(`pr-atlas: warning: ${warning}\n`);
+}
+
+function githubClient(env: Record<string, string | undefined>, io: Io, token: string | undefined): GitHubClient {
+  return new GitHubClient({
+    ...(token ? { token } : {}),
+    ...(env["GITHUB_API_URL"] ? { apiUrl: env["GITHUB_API_URL"] } : {}),
+    ...(io.fetch ? { fetch: io.fetch } : {}),
+  });
+}
+
+/** The GitHub repository: --repository, otherwise the origin remote. */
+async function githubRepository(values: Values, git: Git): Promise<{ owner: string; repo: string }> {
+  if (typeof values["repository"] === "string") return splitRepository(values["repository"]);
+  const remote = parseRemote(await git.remoteUrl());
+  if (remote.provider !== "github" || !remote.owner || !remote.name) {
+    throw new Error("Cannot tell the GitHub repository from the origin remote: pass --repository owner/name");
+  }
+  return { owner: remote.owner, repo: remote.name };
+}
+
+interface FoundPull {
+  ref: PullRequestRef;
+  pull: PullRequestInfo;
+}
+
+/**
+ * The pull request to work on: --pr, otherwise the open one whose head is the checked-out
+ * branch. Says on stderr which one it found, or that there is none.
+ */
+async function findPull(values: Values, git: Git, client: GitHubClient, io: Io): Promise<FoundPull | undefined> {
+  const repository = await githubRepository(values, git);
+  let pull: PullRequestInfo | undefined;
+  if (typeof values["pr"] === "string") {
+    pull = await getPullRequest(client, { ...repository, number: positiveInt(values["pr"], "--pr") });
+  } else {
+    const branch = await git.symbolicRef("HEAD");
+    if (!branch) throw new Error("HEAD is detached: pass --pr <number>");
+    pull = await findOpenPullRequest(client, repository, branch);
+    if (!pull) {
+      io.err(`pr-atlas: no open pull request for branch ${branch} in ${repository.owner}/${repository.repo}\n`);
+      return undefined;
+    }
+  }
+  io.err(`pr-atlas: pull request #${pull.number} "${pull.title}" (${pull.baseRef} <- ${pull.headRef}) ${pull.url}\n`);
+  return { ref: { ...repository, number: pull.number }, pull };
+}
+
+/** Branch name of a ref as GitHub knows it: `origin/main` → `main`, `origin/HEAD` → the default branch. */
+async function branchName(git: Git, ref: string): Promise<string> {
+  let name = ref;
+  if (name === "origin/HEAD" || name === "refs/remotes/origin/HEAD") name = (await git.symbolicRef("refs/remotes/origin/HEAD")) ?? name;
+  return name.replace(/^refs\/(heads|remotes)\//, "").replace(/^origin\//, "");
+}
+
+function splitRepository(named: string): { owner: string; repo: string } {
+  const slash = named.lastIndexOf("/");
+  if (slash <= 0 || slash === named.length - 1) throw new Error(`--repository must look like owner/name, got "${named}"`);
+  return { owner: named.slice(0, slash), repo: named.slice(slash + 1) };
 }
 
 function repoDir(values: Values): string {

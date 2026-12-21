@@ -161,6 +161,8 @@ export interface PrMap {
   edges: Edge[];
   /** Review groups from the intent block; empty when the PR has none. */
   groups: ReviewGroup[];
+  /** What the PR does, in a few sentences, from the intent block. */
+  summary?: string;
   /** Set when the intent block was written for an older head commit. */
   intentStale?: boolean;
 }

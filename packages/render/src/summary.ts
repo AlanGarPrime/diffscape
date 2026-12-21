@@ -61,6 +61,7 @@ export function statsLine(stats: MapStats): string {
 export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}): string {
   const lines: string[] = [];
   lines.push(`**pr-atlas** · ${statsLine(mapStats(map))}`);
+  if (map.summary) lines.push("", inline(map.summary));
   if (options.mapUrl) lines.push("", `[Open the interactive change map](${options.mapUrl})`);
 
   if (map.groups.length > 0) {

@@ -68,9 +68,17 @@ export function applyIntent(map: PrMap, body: string | null | undefined): { map:
     return { map, warning: `Ignored the pr-atlas intent block: ${(error as Error).message}` };
   }
   if (!intent) return { map };
+  return { map: applyIntentData(map, intent) };
+}
+
+/** Copies the review groups and summary of an intent into a map. */
+export function applyIntentData(map: PrMap, intent: PrIntent): PrMap {
   const result: PrMap = { ...map, groups: [...intent.groups].sort((a, b) => a.order - b.order) };
+  delete result.summary;
+  delete result.intentStale;
+  if (intent.summary) result.summary = intent.summary;
   if (intent.headSha && !map.head.sha.startsWith(intent.headSha)) result.intentStale = true;
-  return { map: result };
+  return result;
 }
 
 /** Validates the shape of an intent read from outside. */

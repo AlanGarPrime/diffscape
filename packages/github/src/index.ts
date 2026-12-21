@@ -1,6 +1,16 @@
 export { GitHubClient, GitHubError, type GitHubClientOptions } from "./client.js";
 export { EventError, readPullRequestEvent, type PullRequestContext } from "./event.js";
 export {
+  compareUrl,
+  findOpenPullRequest,
+  getPullRequest,
+  writeIntent,
+  type CompareUrlOptions,
+  type PullRequestInfo,
+  type PullRequestRef,
+  type WriteIntentResult,
+} from "./pull.js";
+export {
   COMMENT_MARKER,
   DEFAULT_DATA_BRANCH,
   annotations,

@@ -1,0 +1,18 @@
+{
+  "name": "pr-atlas",
+  "version": "0.1.0",
+  "description": "Change maps for reviewing large, AI-written pull requests: groups a PR's changes by intent and writes a review order that the pr-atlas map and PR comment show.",
+  "author": {
+    "name": "Alexander Garkavenko",
+    "url": "https://github.com/AlanGarPrime"
+  },
+  "homepage": "https://github.com/AlanGarPrime/pr-atlas",
+  "repository": "https://github.com/AlanGarPrime/pr-atlas",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "dependency-graph",
+    "review-order"
+  ]
+}
