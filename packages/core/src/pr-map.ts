@@ -1,6 +1,7 @@
 import { diffLineCount, diffLines, limitDiff, parsePatch } from "./diff.js";
 import { Git, GitError, type DiffEntry } from "./git.js";
 import { loadGraph, type ProjectGraph } from "./graph.js";
+import { ModuleIndex, moduleSummary, readModulesAt } from "./modules.js";
 import { parseRemote } from "./remote.js";
 import {
   PR_MAP_SCHEMA_VERSION,
@@ -45,6 +46,8 @@ export interface BuildPrMapOptions {
   /** Version of the tool that produced the map. */
   toolVersion: string;
   now?: Date;
+  /** Problems that do not stop the map, such as an unreadable module file. */
+  onWarning?: (message: string) => void;
 }
 
 const DEFAULT_BASES = ["origin/HEAD", "origin/main", "main", "origin/master", "master"];
@@ -90,6 +93,21 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
     groups: [],
   };
   if (options.pr) map.pr = options.pr;
+
+  // Modules as the head commit describes them.
+  const { modules, problems } = await readModulesAt(git, headSha, headGraph.files);
+  for (const problem of problems) options.onWarning?.(`module description ignored: ${problem}`);
+  if (modules.length > 0) {
+    const index = new ModuleIndex(modules);
+    const used = new Set<string>();
+    for (const file of files) {
+      const module = index.moduleOf(file.path);
+      if (!module) continue;
+      file.module = module.id;
+      used.add(module.id);
+    }
+    map.modules = modules.filter((module) => used.has(module.id)).map(moduleSummary);
+  }
   return map;
 }
 

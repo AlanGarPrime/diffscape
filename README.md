@@ -9,8 +9,8 @@ a suggested review order grouped by intent.
 
 > **Status: pre-alpha (stage 4).** For TypeScript/JavaScript projects on GitHub: a GitHub
 > Action maps every pull request — a comment with a preview, a Checks summary and an
-> interactive HTML map — and a Claude Code skill adds the review order. See
-> [docs/design.md](docs/design.md) for the design and the roadmap.
+> interactive HTML map — and Claude Code skills describe the project's modules and add the
+> review order. See [docs/design.md](docs/design.md) for the design and the roadmap.
 
 ## Add it to a GitHub repository
 
@@ -56,6 +56,16 @@ It writes the block into the PR description when a token is available (`GITHUB_T
 `GH_TOKEN` or a signed-in GitHub CLI). Without one it gives you the block to paste, or a link
 that opens a new pull request with the description filled in. A skill that creates pull
 requests can call `/pr-atlas:pr --block` and put the block into the description itself.
+
+## Describe the modules
+
+Maps get more useful when the repository says what its parts are. `/pr-atlas:init` (once per
+repository) adds the workflow and writes one Markdown file per module into
+`.pr-atlas/modules/`: which paths belong to it, what it is for, and what a reviewer of a
+change there must keep in mind. Every file on a map then carries its module, the PR comment
+lists the changed modules and new dependencies between modules, and `/pr-atlas:pr` uses the
+descriptions in its review groups. `/pr-atlas:describe` updates them when the structure
+changes; `pr-atlas modules` checks them and lists files no module claims.
 
 ## Run it locally
 

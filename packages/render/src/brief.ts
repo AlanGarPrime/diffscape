@@ -1,4 +1,5 @@
 import type { Edge, FileNode, FileStatus, PrMap } from "@pr-atlas/core";
+import { crossModuleChanges, touchedModules } from "./modules.js";
 import { mapStats, statsLine } from "./summary.js";
 
 const MARK: Record<FileStatus, string> = {
@@ -30,8 +31,19 @@ export function renderBrief(map: PrMap): string {
     const counts = file.additions !== undefined || file.deletions !== undefined ? ` +${file.additions ?? 0} -${file.deletions ?? 0}` : "";
     const renamed = file.previousPath ? ` (from ${file.previousPath})` : "";
     const binary = file.diff?.binary ? " binary" : "";
-    lines.push(`${MARK[file.status]} ${file.path}${renamed}${counts}${binary}`);
+    lines.push(`${MARK[file.status]} ${file.path}${renamed}${counts}${binary}${moduleTag(file)}`);
     for (const symbol of file.symbols ?? []) lines.push(`    export ${symbol.status}: ${symbol.kind} ${symbol.name}`);
+  }
+
+  const touched = touchedModules(map);
+  if (touched.length > 0) {
+    lines.push("", "## Modules (from .pr-atlas/modules; [id] after a path)");
+    for (const touch of touched) {
+      const description = touch.module.description ? `: ${touch.module.description}` : "";
+      lines.push(`[${touch.module.id}] ${touch.module.title}, ${touch.changed} changed, ${touch.other} unchanged on the map${description}`);
+    }
+    const unassigned = changed.filter((file) => file.module === undefined).length;
+    if (unassigned > 0) lines.push(`${unassigned} changed ${unassigned === 1 ? "file belongs" : "files belong"} to no module`);
   }
 
   const added = map.edges.filter((edge) => edge.change === "added");
@@ -40,6 +52,8 @@ export function renderBrief(map: PrMap): string {
     lines.push("", "## Dependencies the PR changed (in files that existed before)");
     for (const edge of added) lines.push(`+ ${edgeText(edge)}`);
     for (const edge of removed) lines.push(`- ${edgeText(edge)}`);
+    for (const { from, to } of crossModuleChanges(map, "added")) lines.push(`new between modules: ${from.id} -> ${to.id}`);
+    for (const { from, to } of crossModuleChanges(map, "removed")) lines.push(`dropped between modules: ${from.id} -> ${to.id}`);
   }
 
   const impacted = map.files.filter((file) => file.status === "impacted");
@@ -47,7 +61,7 @@ export function renderBrief(map: PrMap): string {
     lines.push("", `## Impacted files (${impacted.length}): unchanged, depend on changed files`);
     for (const file of impacted) {
       const depth = file.impactDepth !== undefined && file.impactDepth > 1 ? ` (${file.impactDepth} hops)` : "";
-      lines.push(`I ${file.path}${depth}${uses(file)}`);
+      lines.push(`I ${file.path}${moduleTag(file)}${depth}${uses(file)}`);
     }
   }
 
@@ -64,6 +78,10 @@ export function renderBrief(map: PrMap): string {
     }
   }
   return `${lines.join("\n")}\n`;
+}
+
+function moduleTag(file: FileNode): string {
+  return file.module === undefined ? "" : ` [${file.module}]`;
 }
 
 function uses(file: FileNode): string {

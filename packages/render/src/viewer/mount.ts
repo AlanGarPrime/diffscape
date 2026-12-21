@@ -381,6 +381,13 @@ class ChangeMapView {
     title.append(el("span", `pa-tag ${file.status}`, STATUS_LABEL[file.status]));
     parts.push(title, el("div", "pa-path", file.path));
     if (file.previousPath) parts.push(el("p", "pa-hint", `renamed from ${file.previousPath}`));
+    const module = file.module === undefined ? undefined : this.map.modules?.find((candidate) => candidate.id === file.module);
+    if (module) {
+      const line = el("p", "pa-module", "Module: ");
+      line.append(el("strong", undefined, module.title));
+      parts.push(line);
+      if (module.description) parts.push(el("p", "pa-hint", module.description));
+    }
     if (file.additions !== undefined || file.deletions !== undefined) {
       parts.push(el("p", undefined, `+${file.additions ?? 0} −${file.deletions ?? 0} lines`));
     }
