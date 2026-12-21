@@ -244,13 +244,13 @@ describe("pr-atlas CLI", () => {
     expect(url.searchParams.get("body")).toMatch(/^<!-- pr-atlas:intent\n\{"schema":1,"headSha":"\w{40}","summary":/);
     expect(extractIntentBlock(url.searchParams.get("body"))?.groups[0]?.id).toBe("b");
 
-    // GitHub answers 414 to links over about 8000 characters: refuse instead of printing one.
+    // GitHub fails on links much over 6500 characters: refuse instead of printing one.
     const longFile = join(dir, "long-intent.json");
-    writeFileSync(longFile, JSON.stringify({ groups: [{ id: "b", title: "B", rationale: "x".repeat(9000), files: ["src/b.ts"], order: 1 }] }));
+    writeFileSync(longFile, JSON.stringify({ groups: [{ id: "b", title: "B", rationale: "x".repeat(6500), files: ["src/b.ts"], order: 1 }] }));
     const long = capture();
     expect(await run(["intent", "block", longFile, "--repo", dir, "--compare-url"], long)).toBe(1);
     expect(long.stdout).toBe("");
-    expect(long.stderr).toContain("414 Request-URI Too Large");
+    expect(long.stderr).toMatch(/the link would be \d+ characters, and GitHub fails on links much over 6500/);
 
     fixture!.git("update-ref", "refs/remotes/origin/feature", "feature");
     const pushed = capture();

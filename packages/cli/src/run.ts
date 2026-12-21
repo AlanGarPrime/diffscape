@@ -63,8 +63,11 @@ const processIo: Io = {
   },
 };
 
-/** GitHub answers 414 for longer links (checked: 9169 characters failed, 4000 worked). */
-const MAX_URL = 8000;
+/**
+ * GitHub fails on longer "open a pull request" links. Measured on 2026-12-21: 6850 characters
+ * worked, 6900 got 500 Internal Server Error, 9169 got 414 Request-URI Too Large.
+ */
+const MAX_URL = 6500;
 
 const require = createRequire(import.meta.url);
 export const VERSION = (require("../package.json") as { version: string }).version;
@@ -437,9 +440,9 @@ const COMMANDS: Command[] = [
         const url = compareUrl({ owner, repo, base, head, body, ...(env["GITHUB_SERVER_URL"] ? { serverUrl: env["GITHUB_SERVER_URL"] } : {}) });
         if (url.length > MAX_URL) {
           throw new Error(
-            `the link would be ${url.length} characters and GitHub refuses links over about ${MAX_URL} ` +
-              "(414 Request-URI Too Large). Shorten the description or rationales, or open the pull request " +
-              "first and paste the output of `pr-atlas intent block` into its description.",
+            `the link would be ${url.length} characters, and GitHub fails on links much over ${MAX_URL}. ` +
+              "Shorten the description or rationales, or open the pull request first and paste the output " +
+              "of `pr-atlas intent block` into its description.",
           );
         }
         await emit(`${url}\n`, values, io);
