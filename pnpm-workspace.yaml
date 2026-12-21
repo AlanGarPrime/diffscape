@@ -1,2 +1,7 @@
 packages:
   - packages/*
+
+# Install scripts of dependencies stay blocked (pnpm's default). esbuild works without its
+# postinstall: the binary comes from its per-platform optional package.
+allowBuilds:
+  esbuild: false

@@ -123,8 +123,8 @@ access rights as the code. The same layout works on GitLab and Bitbucket.
 | Command | Purpose | Stage |
 | --- | --- | --- |
 | `pr-atlas index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
-| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`) | 1 ✅ |
-| `pr-atlas render <map.json>` | Single-file HTML and Mermaid preview | 2 |
+| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`) | 1 ✅ |
+| `pr-atlas render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
 | `pr-atlas publish` | Data branch, PR comment, check run | 3 |
 | `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
 | `pr-atlas init` | Create `.pr-atlas/` and the CI workflow in a project | 4 |
@@ -153,10 +153,28 @@ comment, write the check-run summary.
 
 ### Rendering and viewers
 
-- `@pr-atlas/render` — framework-agnostic renderer: ELK.js layered layout (folders as compound
-  nodes, left to right) drawn as SVG. Collapsed folders merge their links into one edge with
-  a count.
-- Single-file HTML (renderer + data inlined) — the artifact linked from the PR comment.
+- `@pr-atlas/render` — framework-agnostic renderer, no runtime dependencies
+  ([packages/render/src](../packages/render/src)):
+  - **Tree** (`tree.ts`): only the files on the map, folders before files, chains of
+    single-folder folders compacted (`components/panels/`), like compact folders in VS Code.
+  - **Layout** (`layout.ts`): a horizontal tree — folders in columns by depth, every file in
+    one column on the right, one file per row, folders centred on their children. Dependencies
+    are arcs to the right of the file column, from the importing file to the imported one, so
+    all their ends sit on one line. A custom layout instead of a graph-layout library (ELK):
+    it matches the approved mockup, is predictable, and keeps the viewer at ~22 KB.
+  - **Viewer** (`viewer/mount.ts`): SVG plus a side panel, mounted in a shadow root so a host
+    page cannot restyle it. Hover lights up a file's dependencies; click shows its status,
+    lines, changed exported symbols, "depends on" / "used by" (new and removed dependencies
+    marked) and links to the diff; folders collapse and expand by click, merging their arcs;
+    impacted and context files can be hidden; review groups (stage 4) highlight their files.
+    Maps over 40 files open with unchanged folders collapsed. All text goes through
+    `textContent` — file names and titles come from other people's repositories.
+  - Browsers import `@pr-atlas/render/viewer` (`mountChangeMap(element, data)`); Node imports
+    `@pr-atlas/render` for `renderHtml` and `renderMermaid`.
+- Single-file HTML (viewer bundle + data inlined, ~30 KB for the pilot's demo PR) — the
+  artifact linked from the PR comment; works offline from disk.
+- Mermaid preview for the PR comment: changed files grouped by folder, new dependencies bold,
+  removed ones dotted, impacted files when they fit; at most 30 files, the rest summarised.
 - `@pr-atlas/react` — React component plus a loader for the data branch, for the owner's
   React-based project-management system.
 - Chrome/Edge extension (Manifest V3) — adds a "Change map" view to GitHub PR pages.
@@ -188,8 +206,8 @@ comment, write the check-run summary.
 | Package | Status |
 | --- | --- |
 | `@pr-atlas/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
-| `pr-atlas` — CLI | stage 1: `pr`, `index` |
-| `@pr-atlas/render` | planned, stage 2 |
+| `pr-atlas` — CLI | stage 2: `pr`, `index`, `render` |
+| `@pr-atlas/render` — HTML page, browser viewer, Mermaid | stage 2 |
 | `@pr-atlas/github-action` (or `action/` folder) | planned, stage 3 |
 | `plugin/` — Claude Code plugin | planned, stage 4 |
 | `extension/` — Chrome/Edge | planned, stage 5 |
@@ -201,7 +219,7 @@ comment, write the check-run summary.
 | --- | --- | --- |
 | 0 ✅ | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
 | 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
-| 2 | Renderer + single-file HTML | The pilot's map opens in a browser |
+| 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file |
 | 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
@@ -213,7 +231,8 @@ Stages 0–4 make the first usable version.
 ## Open questions
 
 - npm org `@pr-atlas` must be created by the owner before the first publish.
-- GitHub repository not created yet (expected `AlanGarPrime/pr-atlas`).
+- Links in the viewer assume github.com / gitlab.com / bitbucket.org; self-hosted instances
+  get no links yet (the map would need the host).
 - `gh` CLI is not installed on the owner's machine; stage 4 needs it (or a token) to edit PR
   descriptions.
 - How the React project-management system authenticates to GitHub (stage 6).

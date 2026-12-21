@@ -12,13 +12,17 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 ## Commands
 
 - Package manager is **pnpm**. Never use npm/npx (owner preference).
-- `pnpm build` = `tsc -b` over the workspace (project references in [tsconfig.json](tsconfig.json)).
+- `pnpm build` = `tsc -b` over the workspace (project references in [tsconfig.json](tsconfig.json)),
+  then esbuild bundles the browser viewer into `packages/render/dist/viewer.bundle.js`.
 - `pnpm test` = vitest over `packages/**/*.test.ts`. [vitest.config.ts](vitest.config.ts) aliases
-  `@pr-atlas/core` to its sources, so tests need no build. Most core tests build real git
-  repositories in the temp folder with [GitFixture](packages/core/src/test-utils/git-fixture.ts).
+  the workspace packages to their sources and [vitest.setup.ts](vitest.setup.ts) bundles the
+  viewer first, so tests need no build. Most core tests build real git repositories in the
+  temp folder with [GitFixture](packages/core/src/test-utils/git-fixture.ts).
 - `pnpm typecheck` type-checks sources and tests together ([tsconfig.test.json](tsconfig.test.json));
   run it after `pnpm build` (vitest does not type-check).
-- Try it on the pilot: `node packages/cli/dist/cli.js pr --repo ../web-audio-api-lab-react --base <ref> --head <ref>`.
+- Try it on the pilot: `node packages/cli/dist/cli.js pr --repo ../web-audio-api-lab-react --base <ref> --head <ref> --html map.html`.
+  To look at a page in the app's browser, serve its folder on 127.0.0.1 (a `file://` page
+  opens with scripts off).
 - `pnpm changeset` records a version bump for a user-visible change (see "Releases").
 
 ## Layout and conventions
@@ -37,6 +41,15 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 - Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
   Do not run git commands in parallel where one can fail early — on Windows a still-running
   sibling keeps the folder locked.
+- `packages/render`: `tree.ts`, `layout.ts`, `mermaid.ts` and everything under `src/viewer/`
+  must run in browsers — no Node imports there. Only `html.ts` uses Node (fs, crypto). The
+  viewer builds DOM with `textContent`/`setAttribute`, never `innerHTML`: paths and titles
+  come from other people's repositories. It lives in a shadow root; styles are in
+  [styles.ts](packages/render/src/viewer/styles.ts) with light/dark CSS variables.
+- pnpm blocks dependencies' install scripts; `allowBuilds` in
+  [pnpm-workspace.yaml](pnpm-workspace.yaml) records each decision (esbuild: false — it works
+  without its postinstall). A new dependency with a build script fails `pnpm install` until it
+  is listed there; ask the owner before allowing one.
 
 ## Contracts (versioned — never change silently)
 
@@ -45,7 +58,10 @@ extension, embedded components, other people's skills):
 
 1. **PR map JSON** (`PrMap`, `schema: 1`) — [packages/core/src/schema.ts](packages/core/src/schema.ts).
 2. **Intent block** in the PR description — [packages/core/src/intent-block.ts](packages/core/src/intent-block.ts).
-3. **CLI commands and flags** — [packages/cli/src/cli.ts](packages/cli/src/cli.ts).
+3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts).
+
+The viewer's input (`ViewData` in [model.ts](packages/render/src/model.ts)) and
+`mountChangeMap` become a contract too once the extension and the React component use them.
 
 Adding optional fields is fine. Renaming, removing or changing the meaning of a field means
 a new schema version, a reader that still accepts the old one, and a changeset.

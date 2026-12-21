@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm --filter @pr-atlas/render run bundle",
     "clean": "tsc -b --clean",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",

@@ -1,0 +1,110 @@
+/** Styles of the viewer; injected into its shadow root, so they never leak into a host page. */
+export const STYLES = `
+:host { display: block; height: 100%; }
+.pa {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --panel: #f6f8fa;
+  --added: #1a7f37; --added-bg: #dafbe1; --modified: #0969da; --modified-bg: #ddf4ff;
+  --deleted: #cf222e; --deleted-bg: #ffebe9; --renamed: #8250df; --renamed-bg: #fbefff;
+  --impacted: #8c959f; --context: #b7bfc7; --arc: #8c959f; --mixed: #bc4c00;
+  --api: #9a6700; --api-bg: #fff8c5; --focus: #0969da;
+  display: flex; flex-direction: column; height: 100%; min-height: 320px;
+  background: var(--bg); color: var(--fg);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .pa {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --panel: #151b23;
+    --added: #3fb950; --added-bg: #12261e; --modified: #4493f8; --modified-bg: #121d2f;
+    --deleted: #f85149; --deleted-bg: #25171c; --renamed: #ab7df8; --renamed-bg: #1f1a2e;
+    --impacted: #768390; --context: #4d5560; --arc: #656c76; --mixed: #db6d28;
+    --api: #d29922; --api-bg: #272115; --focus: #4493f8;
+  }
+}
+.pa * { box-sizing: border-box; }
+.pa-header { padding: 12px 16px 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.pa-title { font-size: 16px; font-weight: 600; margin: 0; }
+.pa-meta { color: var(--muted); font-size: 12px; }
+.pa-meta code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.pa-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+button.pa-chip { cursor: pointer; }
+button.pa-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.pa-dot { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--impacted); }
+.pa-dot.added { background: var(--added-bg); border-color: var(--added); }
+.pa-dot.modified { background: var(--modified-bg); border-color: var(--modified); }
+.pa-dot.deleted { background: var(--deleted-bg); border-color: var(--deleted); }
+.pa-dot.renamed { background: var(--renamed-bg); border-color: var(--renamed); }
+.pa-dot.impacted { border-style: dashed; }
+.pa-dot.context { border-style: dotted; border-color: var(--context); }
+.pa-actions { display: flex; gap: 6px; margin-left: auto; }
+.pa-button { padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+  color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.pa-button:hover { border-color: var(--muted); }
+.pa-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; }
+.pa-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pa-legend svg { overflow: visible; }
+.pa-body { flex: 1; display: flex; min-height: 0; }
+.pa-canvas { flex: 1; overflow: auto; min-width: 0; }
+.pa-panel { width: 340px; flex: none; overflow: auto; border-left: 1px solid var(--border); background: var(--panel); padding: 12px 14px; }
+.pa-panel h2 { font-size: 14px; margin: 0 0 2px; word-break: break-all; }
+.pa-panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+.pa-panel p { margin: 4px 0; }
+.pa-panel ul, .pa-panel ol { margin: 0; padding-left: 18px; }
+.pa-panel li { margin: 2px 0; word-break: break-all; }
+.pa-path { color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+.pa-hint { color: var(--muted); }
+.pa-links { display: flex; gap: 10px; margin-top: 6px; }
+.pa-links a { color: var(--focus); }
+.pa-link { color: var(--focus); cursor: pointer; background: none; border: 0; padding: 0; font: inherit; text-align: left; }
+.pa-link:hover { text-decoration: underline; }
+.pa-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); margin-left: 4px; }
+.pa-tag.added { color: var(--added); border-color: var(--added); }
+.pa-tag.modified { color: var(--modified); border-color: var(--modified); }
+.pa-tag.removed, .pa-tag.deleted { color: var(--deleted); border-color: var(--deleted); }
+.pa-tag.renamed { color: var(--renamed); border-color: var(--renamed); }
+.pa-kind { color: var(--muted); font-size: 11px; }
+.pa-group { cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.pa-group:hover, .pa-group.active { background: var(--bg); }
+.pa-group small { display: block; color: var(--muted); }
+
+svg.pa-map { display: block; }
+svg.pa-map text { fill: var(--fg); font-size: 12.5px; dominant-baseline: central; }
+.connector { fill: none; stroke: var(--border); stroke-width: 1.25; }
+.node { cursor: pointer; }
+.node .box { fill: var(--bg); stroke: var(--border); stroke-width: 1.25; }
+.node:hover .box { stroke: var(--muted); }
+.folder .box { fill: var(--panel); }
+.folder .label { font-weight: 600; }
+.folder.collapsed .box { stroke-width: 1.75; stroke-dasharray: 6 2; }
+.folder .hint { fill: var(--muted); font-size: 11.5px; }
+.status-added .box { fill: var(--added-bg); stroke: var(--added); stroke-width: 1.75; }
+.status-modified .box { fill: var(--modified-bg); stroke: var(--modified); stroke-width: 1.75; }
+.status-deleted .box { fill: var(--deleted-bg); stroke: var(--deleted); stroke-width: 1.75; }
+.status-deleted .label { text-decoration: line-through; }
+.status-renamed .box { fill: var(--renamed-bg); stroke: var(--renamed); stroke-width: 1.75; }
+.status-impacted .box { stroke: var(--impacted); stroke-dasharray: 4 3; }
+.status-context .box { stroke: var(--context); stroke-dasharray: 2 3; }
+svg.pa-map .status-impacted .label, svg.pa-map .status-context .label { fill: var(--muted); }
+.node.selected .box { stroke: var(--focus); stroke-width: 2.5; }
+svg.pa-map .add { fill: var(--added); font-size: 11.5px; }
+svg.pa-map .del { fill: var(--deleted); font-size: 11.5px; }
+.api rect { fill: var(--api-bg); stroke: var(--api); }
+svg.pa-map .api text { fill: var(--api); font-size: 10px; font-weight: 600; }
+.group-badge circle { fill: var(--fg); }
+svg.pa-map .group-badge text { fill: var(--bg); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+.arc { fill: none; stroke: var(--arc); stroke-width: 1.25; opacity: .85; }
+.arc.added { stroke: var(--added); stroke-width: 1.75; }
+.arc.removed { stroke: var(--deleted); stroke-dasharray: 5 3; }
+.arc.mixed { stroke: var(--mixed); }
+.arc.type-only { stroke-dasharray: 2 3; }
+.mk-default path { fill: var(--arc); }
+.mk-added path { fill: var(--added); }
+.mk-removed path { fill: var(--deleted); }
+.mk-mixed path { fill: var(--mixed); }
+svg.focused .node:not(.hl) { opacity: .25; }
+svg.focused .arc:not(.hl) { opacity: .06; }
+svg.focused .connector { opacity: .35; }
+svg.focused .arc.hl { stroke-width: 2.25; opacity: 1; }
+`;

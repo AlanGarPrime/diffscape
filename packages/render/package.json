@@ -1,0 +1,39 @@
+{
+  "name": "@pr-atlas/render",
+  "version": "0.0.0",
+  "description": "Renders pr-atlas change maps: interactive single-file HTML, browser viewer, Mermaid preview",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./viewer": {
+      "types": "./dist/viewer/mount.d.ts",
+      "default": "./dist/viewer/mount.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "directory": "packages/render"
+  },
+  "scripts": {
+    "build": "tsc -b && pnpm run bundle",
+    "bundle": "esbuild src/viewer/standalone.ts --bundle --format=iife --minify --target=es2022 --outfile=dist/viewer.bundle.js"
+  },
+  "dependencies": {
+    "@pr-atlas/core": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
