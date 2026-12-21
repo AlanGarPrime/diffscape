@@ -124,6 +124,14 @@ export interface Edge {
   change?: "added" | "removed";
 }
 
+/** A module of the project, as described in `.pr-atlas/modules/<id>.md`. */
+export interface ModuleSummary {
+  id: string;
+  title: string;
+  /** The first paragraph of the module's description, shortened. */
+  description?: string;
+}
+
 /** A group of related changes, reviewed together. Produced by an agent skill. */
 export interface ReviewGroup {
   id: string;
@@ -163,6 +171,11 @@ export interface PrMap {
   groups: ReviewGroup[];
   /** What the PR does, in a few sentences, from the intent block. */
   summary?: string;
+  /**
+   * The modules files on the map belong to (`FileNode.module`), from `.pr-atlas/modules/` at
+   * the head commit. Absent when the repository describes no modules.
+   */
+  modules?: ModuleSummary[];
   /** Set when the intent block was written for an older head commit. */
   intentStale?: boolean;
 }

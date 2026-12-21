@@ -72,6 +72,7 @@ button.pa-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-throu
 .pa-panel li { margin: 2px 0; word-break: break-all; }
 .pa-path { color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
 .pa-hint { color: var(--muted); }
+.pa-module { margin-bottom: 2px; }
 .pa-links { display: flex; gap: 10px; margin-top: 6px; }
 .pa-links a { color: var(--focus); }
 .pa-link { color: var(--focus); cursor: pointer; background: none; border: 0; padding: 0; font: inherit; text-align: left; }

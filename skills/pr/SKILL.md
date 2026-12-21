@@ -41,8 +41,10 @@ with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 
 `pr-atlas pr --base <base> --brief` prints the changed files with line counts and changed
 exports, dependencies the PR added or removed, and impacted files (unchanged files that use
-changed code, and which symbols). If `intent read` printed a block, treat it as a draft:
-keep ids, order and wording that are still right.
+changed code, and which symbols). If the repository describes its modules
+(`.pr-atlas/modules/`), every path carries its module id, and a section lists the modules the
+PR touches and new dependencies between modules. If `intent read` printed a block, treat it
+as a draft: keep ids, order and wording that are still right.
 
 ## 3. Read the changes
 
@@ -50,8 +52,11 @@ Group from the diff, not from file names. `git log --oneline <base>..HEAD` and t
 title/description give the author's intent. Then `git diff --stat <base>...HEAD` and
 `git diff <base>...HEAD -- <paths>` area by area. In a large PR read fully the files whose
 exports changed and the files with new dependencies, skim the rest; skip lockfiles and
-generated files. If the repository has `.pr-atlas/modules/*.md`, read the modules the PR
-touches.
+generated files. If the repository has `.pr-atlas/modules/*.md`, read the files of the modules
+the PR touches: they name the invariants and pitfalls a reviewer must check, which belong in
+your rationales. A new dependency between modules deserves a sentence of its own. If changed
+files belong to no module or the PR adds a folder, tell the user that the
+`pr-atlas:describe` skill can update the module descriptions.
 
 ## 4. Group and order
 

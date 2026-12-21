@@ -32,8 +32,9 @@ describe("pr-atlas CLI", () => {
     const io = capture();
     expect(await run([], io)).toBe(0);
     expect(io.stdout).toContain("Usage: pr-atlas <command>");
-    expect(io.stdout).toMatch(/init .*stage 4, not implemented yet/);
-    expect(io.stdout).not.toMatch(/intent .*not implemented/);
+    expect(io.stdout).toMatch(/^ {2}init {4}/m);
+    expect(io.stdout).toMatch(/^ {2}modules /m);
+    expect(io.stdout).not.toContain("not implemented");
     expect(io.stdout).not.toMatch(/render .*not implemented/);
 
     const version = capture();
@@ -196,10 +197,6 @@ describe("pr-atlas CLI", () => {
     const badNumber = capture();
     expect(await run(["pr", "--pr", "x"], badNumber)).toBe(1);
     expect(badNumber.stderr).toContain("--pr must be a positive integer");
-
-    const later = capture();
-    expect(await run(["init"], later)).toBe(2);
-    expect(later.stderr).toContain("stage 4");
 
     const noAction = capture();
     expect(await run(["intent"], noAction)).toBe(1);

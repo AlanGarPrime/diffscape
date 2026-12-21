@@ -16,11 +16,11 @@ describe("Claude Code plugin", () => {
     expect(marketplace.plugins).toEqual([expect.objectContaining({ name: plugin["name"], source: "./" })]);
   });
 
-  it("has skills whose scripts exist", () => {
-    const skill = readFileSync(new URL("skills/pr/SKILL.md", root), "utf8");
-    expect(skill).toMatch(/^---\r?\nname: pr\r?\ndescription: .{50,1500}\r?\n/);
-    for (const [, script] of skill.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)) {
-      expect(existsSync(fileURLToPath(new URL(script!, root))), script).toBe(true);
-    }
+  it.each(["pr", "init", "describe"])("has the %s skill, and the scripts it runs exist", (name) => {
+    const skill = readFileSync(new URL(`skills/${name}/SKILL.md`, root), "utf8");
+    expect(skill).toMatch(new RegExp(`^---\\r?\\nname: ${name}\\r?\\ndescription: .{50,1500}\\r?\\n`));
+    const scripts = [...skill.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map((match) => match[1]!);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const script of scripts) expect(existsSync(fileURLToPath(new URL(script, root))), script).toBe(true);
   });
 });

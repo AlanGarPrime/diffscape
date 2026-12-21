@@ -1,5 +1,6 @@
 import type { FileNode, PrMap } from "@pr-atlas/core";
 import { renderMermaidMarkdown } from "./mermaid.js";
+import { crossModuleChanges, touchedModules } from "./modules.js";
 
 export interface SummaryOptions {
   /** Link to the interactive map. */
@@ -63,6 +64,18 @@ export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}):
   lines.push(`**pr-atlas** · ${statsLine(mapStats(map))}`);
   if (map.summary) lines.push("", inline(map.summary));
   if (options.mapUrl) lines.push("", `[Open the interactive change map](${options.mapUrl})`);
+
+  const touched = touchedModules(map).filter((touch) => touch.changed > 0);
+  if (touched.length > 0) {
+    const listed = touched.slice(0, 8).map((touch) => `${inline(touch.module.title)} (${touch.changed})`);
+    const more = touched.length > 8 ? `, +${touched.length - 8} more` : "";
+    lines.push("", `**Modules changed:** ${listed.join(", ")}${more}`);
+  }
+  const crossing = crossModuleChanges(map, "added");
+  if (crossing.length > 0) {
+    const pairs = crossing.slice(0, 8).map(({ from, to }) => `${inline(from.title)} → ${inline(to.title)}`);
+    lines.push("", `**New dependencies between modules:** ${pairs.join("; ")}`);
+  }
 
   if (map.groups.length > 0) {
     if (map.intentStale) {

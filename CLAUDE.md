@@ -39,6 +39,9 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   Never `import ... from "typescript"` in package code: in a user's project that may resolve
   to their TypeScript 7, which has no compiler API.
 - Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
+  Two deliberate exceptions in the CLI: `pr-atlas init` writes files, and `pr-atlas modules`
+  reads module descriptions from the working tree so skills can check them before a commit.
+  CLI tests always pass `--repo <fixture>`: a command run without it acts on this repository.
   Do not run git commands in parallel where one can fail early — on Windows a still-running
   sibling keeps the folder locked.
 - `packages/render`: `tree.ts`, `layout.ts`, `mermaid.ts` and everything under `src/viewer/`
@@ -70,7 +73,7 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 
 ## Contracts (versioned — never change silently)
 
-All four are read by code we do not control at runtime (CI of other repos, the browser
+All five are read or written by code we do not control at runtime (CI of other repos, the browser
 extension, embedded components, other people's skills):
 
 1. **PR map JSON** (`PrMap`, `schema: 1`) — [packages/core/src/schema.ts](packages/core/src/schema.ts).
@@ -78,8 +81,12 @@ extension, embedded components, other people's skills):
 3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts). Skills of
    the plugin call them, and so may other people's skills: `pr --brief`'s text is for agents
    and may change, but the commands and flags may not.
-4. **Skill names and arguments** (`/pr-atlas:pr [pr-number] [--base] [--block]`) — other
-   skills call them.
+4. **Skill names and arguments** (`/pr-atlas:pr [pr-number] [--base] [--block]`,
+   `/pr-atlas:init`, `/pr-atlas:describe [module-id ...]`) — other skills call them.
+5. **Module description files** (`.pr-atlas/modules/<id>.md`: front matter `id`, `title`,
+   `paths` + Markdown) — [packages/core/src/modules.ts](packages/core/src/modules.ts). They live
+   in other people's repositories; new front-matter keys must be optional, and the parser
+   ignores keys it does not know.
 
 The viewer's input (`ViewData` in [model.ts](packages/render/src/model.ts)) and
 `mountChangeMap` become a contract too once the extension and the React component use them.

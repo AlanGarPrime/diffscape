@@ -114,15 +114,44 @@ and writing the block again leaves only one.
 
 ```text
 .pr-atlas/
-  config.json            # languages, source roots, ignore globs, impact depth
+  README.md              # the format, for people editing the files (written by pr-atlas init)
   modules/
-    audio-engine.md      # one file per module
+    audio-engine.md      # one file per module, named after its id
 ```
 
-Each module file has front matter (`id`, `title`, `paths` globs) and a short human-editable
-description of the module's role. Written by `pr-atlas:init`, refreshed by
-`pr-atlas:describe`, reviewed like any other code. One file per module keeps parallel PRs
-from conflicting.
+```markdown
+---
+id: audio-engine
+title: Audio engine
+paths:
+  - src/lib/audio/**
+  - src/hooks/useEngine.ts
+---
+Owns the single AudioContext and every audio node. (First paragraph: shown on the map.)
+
+Key files, connections to other modules, invariants a reviewer must check, ...
+```
+
+Implemented in [packages/core/src/modules.ts](../packages/core/src/modules.ts).
+
+- Front matter is a small YAML subset: `key: value`, lists of `- item` lines or `[a, b]`,
+  quotes, ` #` comments outside quotes. `id` defaults to the file name and must match it;
+  unknown keys are ignored, so fields can be added later (owners, say).
+- `paths` are globs from the repository root: `**` spans folders, `*` and `?` stay within one,
+  `{a,b}` alternatives; a pattern without wildcards is a file or a whole folder. A file several
+  modules match belongs to the one whose matching pattern is most specific (longest fixed part
+  before the first wildcard; ties go to the first module by id).
+- Read from the **head commit** of the map (like everything else), so a PR that edits the
+  descriptions is mapped with its own version. A broken file is skipped with a warning; the
+  map still builds.
+- In the map: `FileNode.module` (the id) and `PrMap.modules` (id, title, the description's
+  first paragraph cut at 400 characters) for the modules on the map.
+- Written by `pr-atlas:init`, refreshed by `pr-atlas:describe`, reviewed like any other code.
+  One file per module keeps parallel PRs from conflicting.
+- The planned `config.json` (languages, source roots, ignore globs, impact depth) is left out:
+  languages and roots are detected, impact depth is a workflow input, and the interview
+  decided the repository keeps only module descriptions. It comes back when a setting
+  belongs to the repository rather than to the workflow.
 
 ### 4. Data branch
 
@@ -145,7 +174,8 @@ the contents API, retrying when another run moved the branch in between.
 | `pr-atlas publish <map.json>` | Data branch, check run, PR comment (`--map-url`, `--no-data`, `--no-check`, `--no-comment`, `--dry-run`); token from `GITHUB_TOKEN` only | 3 ✅ |
 | `pr-atlas pr --brief` / `--intent <file>` | Compact text for agents instead of JSON / review groups from an intent file (local preview) | 4 ✅ |
 | `pr-atlas intent check/block/write/read` | Check review groups against the PR; print the block (or a description with it, or a link that opens a new PR prefilled); write it into the PR description; read a PR's intent | 4 ✅ |
-| `pr-atlas init` | Create `.pr-atlas/` and the CI workflow in a project | 4 |
+| `pr-atlas init` | Create `.pr-atlas/README.md`, `.pr-atlas/modules/` and the CI workflow in a project (keeps existing files unless `--force`) | 4b ✅ |
+| `pr-atlas modules` | Check the module descriptions of the working tree (or `--committed`) against the files of a commit: files per module, files no module claims (by folder), patterns that match nothing, overlaps, imports between modules (folders for unclaimed files); `--json` | 4b ✅ |
 
 Runs via `pnpm dlx pr-atlas …` or as a dev dependency. Minimal runtime dependencies.
 
@@ -157,9 +187,20 @@ Runs via `pnpm dlx pr-atlas …` or as a dev dependency. Minimal runtime depende
   the block. Designed to be called from other skills that prepare PRs: with `--block` it
   returns the block instead of writing it, so a calling skill can put it into the PR body it
   creates.
-- **`pr-atlas:init`** — once per project: runs `pr-atlas init`, reads the code, writes module
-  descriptions, adds the workflow.
-- **`pr-atlas:describe`** — refreshes module descriptions when the structure changed.
+- **`pr-atlas:init`** ✅ ([skills/init/SKILL.md](../skills/init/SKILL.md)) — once per project:
+  runs `pr-atlas init`, surveys the project with `pr-atlas modules` and its own docs, designs
+  4–15 modules by responsibility, writes their descriptions (purpose, key files, connections,
+  invariants a reviewer must check) and checks them until every source file has a module.
+- **`pr-atlas:describe`** ✅ ([skills/describe/SKILL.md](../skills/describe/SKILL.md)) —
+  refreshes the descriptions after the structure changed, keeping ids and the sentences
+  people wrote that are still true.
+
+The `pr` skill reads the descriptions of the modules a PR touches and puts their invariants
+into its rationales; a new dependency between modules gets a sentence of its own.
+
+**Where modules show.** The brief tags every path with its module and lists the modules the
+PR touches; the PR comment names the changed modules and new dependencies between modules
+(the "UI now imports billing" signal); the viewer shows a file's module and its description.
 
 There is no CI skill: CI has no agent. CI is a GitHub Action calling the same CLI.
 
@@ -275,7 +316,7 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | `@pr-atlas/render` — HTML page, browser viewer, Mermaid | stage 2 |
 | `@pr-atlas/github` — events, REST client, publishing | stage 3 |
 | `action.yml` — composite GitHub Action | stage 3 |
-| Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/pr-atlas.mjs`) | stage 4: `pr-atlas:pr` |
+| Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/pr-atlas.mjs`) | stage 4: `pr-atlas:pr`, `pr-atlas:init`, `pr-atlas:describe` |
 | `extension/` — Chrome/Edge | planned, stage 5 |
 | `@pr-atlas/react` | planned, stage 6 |
 
@@ -288,8 +329,8 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
 | 3 ✅ | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (verified on the pilot's PR #2) |
-| 4a | Plugin with the `pr-atlas:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order |
-| 4b | `init`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module |
+| 4a ✅ | Plugin with the `pr-atlas:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order (pr-atlas PR #7, pilot PR #5; released in 0.2.0) |
+| 4b | `init`, `modules`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
 | 7 | Python, C#, Go | Maps for projects in those languages |

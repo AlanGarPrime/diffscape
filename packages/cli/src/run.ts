@@ -1,17 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import {
   Git,
   INTENT_SCHEMA_VERSION,
+  MODULES_DIR,
   PR_MAP_SCHEMA_VERSION,
   applyIntent,
   applyIntentData,
+  buildModuleReport,
   buildPrMap,
   buildProjectIndex,
+  isModuleFile,
   checkIntent,
   countIntentBlocks,
   encodeIntentBlock,
@@ -38,7 +41,8 @@ import {
   type PullRequestRef,
   type PublishTarget,
 } from "@pr-atlas/github";
-import { renderBrief, renderHtml, renderMermaidMarkdown, renderSummaryMarkdown } from "@pr-atlas/render";
+import { renderBrief, renderHtml, renderMermaidMarkdown, renderModuleReport, renderSummaryMarkdown } from "@pr-atlas/render";
+import { MODULES_README, MODULES_README_PATH, WORKFLOW_PATH, WORKFLOW_TEMPLATE } from "./templates.js";
 
 export interface Io {
   out(text: string): void;
@@ -151,6 +155,7 @@ const COMMANDS: Command[] = [
           typeof values["impact-depth"] === "string" ? nonNegativeInt(values["impact-depth"], "--impact-depth") : 1,
         includeDependencies: values["deps"] === true,
         toolVersion: VERSION,
+        onWarning: (message) => io.err(`pr-atlas: warning: ${message}\n`),
       });
       if (event) {
         // Show branch names rather than the SHAs the map was built from.
@@ -477,8 +482,118 @@ const COMMANDS: Command[] = [
       return 0;
     },
   },
-  { name: "init", stage: 4, summary: "Set up .pr-atlas/ and the CI workflow in a project" },
+  {
+    name: "init",
+    stage: 4,
+    summary: "Set up .pr-atlas/ (module descriptions) and the CI workflow in a project",
+    usage: [
+      "pr-atlas init [options]",
+      "",
+      `Creates ${MODULES_README_PATH} (what the folder is and how to describe a module),`,
+      `${MODULES_DIR}/ and ${WORKFLOW_PATH}. Existing files are kept unless --force.`,
+      "The modules themselves come next: the pr-atlas:init skill of Claude Code, or by hand.",
+      "",
+      "  --repo <path>   Repository directory (default: current directory)",
+      "  --no-workflow   Do not create the workflow",
+      "  --force         Overwrite the README and the workflow",
+    ],
+    options: {
+      repo: { type: "string" },
+      workflow: { type: "boolean", default: true },
+      force: { type: "boolean" },
+    },
+    run: async (values, _positionals, io) => {
+      const root = await new Git(repoDir(values)).topLevel();
+      const files: [string, string][] = [[MODULES_README_PATH, MODULES_README]];
+      if (values["workflow"] !== false) files.push([WORKFLOW_PATH, WORKFLOW_TEMPLATE]);
+      await mkdir(join(root, MODULES_DIR), { recursive: true });
+      for (const [path, content] of files) {
+        const full = join(root, path);
+        const exists = await stat(full).then(
+          () => true,
+          () => false,
+        );
+        if (exists && !values["force"]) {
+          io.out(`kept     ${path} (exists; --force overwrites it)\n`);
+          continue;
+        }
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, content, "utf8");
+        io.out(`${exists ? "replaced" : "created "} ${path}\n`);
+      }
+      io.out(
+        [
+          "",
+          `Next: describe the modules in ${MODULES_DIR}/<id>.md — run /pr-atlas:init in Claude Code,`,
+          `or write them by hand (see ${MODULES_README_PATH}) — then check them with \`pr-atlas modules\`.`,
+          "",
+        ].join("\n"),
+      );
+      return 0;
+    },
+  },
+  {
+    name: "modules",
+    stage: 4,
+    summary: "Check the module descriptions and show which files fall into which module",
+    usage: [
+      "pr-atlas modules [options]",
+      "",
+      `Reads the module descriptions in ${MODULES_DIR}/ of the working tree (so new ones count`,
+      "before they are committed) and assigns the files of a commit to them. Lists the files no",
+      "module claims, by folder, and the imports between modules (folders for unclaimed files).",
+      "Exits with 1 when a module file cannot be read.",
+      "",
+      "  --ref <ref>      Commit whose files to assign (default: HEAD)",
+      "  --committed      Read the module descriptions from that commit, not the working tree",
+      "  --files          List every file of every module and folder",
+      "  --json           JSON instead of text",
+      "  --repo <path>    Repository directory (default: current directory)",
+      "  --out <file>     Write to a file instead of stdout",
+    ],
+    options: {
+      ref: { type: "string" },
+      committed: { type: "boolean" },
+      files: { type: "boolean" },
+      json: { type: "boolean" },
+      repo: { type: "string" },
+      out: { type: "string" },
+    },
+    run: async (values, _positionals, io) => {
+      const root = await new Git(repoDir(values)).topLevel();
+      const ref = typeof values["ref"] === "string" ? values["ref"] : "HEAD";
+      const definitions = values["committed"] ? undefined : await readWorkingModules(root);
+      const report = await buildModuleReport({ cwd: root, ref, ...(definitions ? { definitions } : {}) });
+      const source = values["committed"] ? `the commit` : "the working tree";
+      await emit(
+        values["json"] ? json(report, values) : renderModuleReport(report, { files: values["files"] === true, source }),
+        values,
+        io,
+      );
+      if (report.modules.length === 0 && report.problems.length === 0) {
+        io.err(`pr-atlas: no module descriptions yet in ${MODULES_DIR}/ (pr-atlas init, then /pr-atlas:init)\n`);
+      }
+      return report.problems.length > 0 ? 1 : 0;
+    },
+  },
 ];
+
+/** Module files as they are on disk, keyed by repository path. */
+async function readWorkingModules(root: string): Promise<Map<string, string>> {
+  const files = new Map<string, string>();
+  let names: string[];
+  try {
+    names = await readdir(join(root, MODULES_DIR));
+  } catch {
+    return files;
+  }
+  for (const name of names.sort()) {
+    const path = `${MODULES_DIR}/${name}`;
+    if (!isModuleFile(path)) continue;
+    files.set(path, await readFile(join(root, MODULES_DIR, name), "utf8"));
+  }
+  return files;
+}
 
 export function usage(): string {
   const width = Math.max(...COMMANDS.map((command) => command.name.length));
