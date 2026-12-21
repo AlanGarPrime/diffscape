@@ -7,8 +7,14 @@ of the file structure that shows only the affected paths, the dependency links b
 them, which exported symbols changed, which unchanged files are indirectly affected, and
 a suggested review order grouped by intent.
 
-> **Status: pre-alpha (stage 0 — repository scaffold).** Nothing is usable yet.
+> **Status: pre-alpha (stage 1).** `pr-atlas pr` builds the change map of a branch as JSON
+> for TypeScript/JavaScript projects; rendering, CI and the Claude Code skills come next.
 > See [docs/design.md](docs/design.md) for the design and the roadmap.
+
+```sh
+# from the repository you want to inspect
+node /path/to/pr-atlas/packages/cli/dist/cli.js pr --base main --head my-branch --out map.json
+```
 
 ## How it will fit together
 

@@ -68,8 +68,13 @@ export interface Edge {
   from: string;
   to: string;
   kind: EdgeKind;
-  /** Imported names, when known. */
+  /** Imported names, when known. `default` and `*` stand for default and namespace imports. */
   names?: string[];
+  /**
+   * Set when the pull request introduced (`added`) or dropped (`removed`) this dependency
+   * in a file that existed before. Absent for unchanged dependencies and for new files.
+   */
+  change?: "added" | "removed";
 }
 
 /** A group of related changes, reviewed together. Produced by an agent skill. */
@@ -111,6 +116,16 @@ export interface PrMap {
   groups: ReviewGroup[];
   /** Set when the intent block was written for an older head commit. */
   intentStale?: boolean;
+}
+
+/**
+ * Dependency graph of a whole project at one commit (`pr-atlas index`).
+ * Debugging and skill aid — NOT a versioned contract yet; its shape may change.
+ */
+export interface ProjectIndex {
+  sha: string;
+  files: { path: string; language?: string; exports?: { name: string; kind: SymbolKind }[] }[];
+  edges: Edge[];
 }
 
 /** Semantic layer written by the `pr-atlas:pr` skill into the PR description. */

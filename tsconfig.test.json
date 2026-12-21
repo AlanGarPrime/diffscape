@@ -1,0 +1,13 @@
+{
+  // Type-checks everything under packages/*/src, tests included (the package builds exclude
+  // tests). Run after `pnpm build`: packages import each other's built typings.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false
+  },
+  "include": ["packages/*/src/**/*.ts"]
+}

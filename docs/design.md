@@ -68,13 +68,17 @@ These are read by code outside this repo, so they are versioned. See the rules i
 Defined in [packages/core/src/schema.ts](../packages/core/src/schema.ts). One document per PR
 head commit:
 
-- `base` / `head` — refs and SHAs that were compared (merge-base comparison, like a PR diff).
+- `base` / `head` — what was compared. `base.ref` is the target branch as given, `base.sha`
+  its **merge base** with head, so the map shows exactly the changes a PR diff shows.
 - `files[]` — every file on the map with `status`: `added`, `modified`, `deleted`, `renamed`
-  (changed in the PR), `impacted` (unchanged, depends on a changed file) or `context` (shown
-  only to connect the picture). Changed files carry `additions`, `deletions` and `symbols[]`
-  (changed exported symbols: name, kind, added/modified/removed).
+  (changed in the PR), `impacted` (unchanged, depends on a changed file; `impactDepth` hops
+  away) or `context` (unchanged, shown because a changed file started or stopped depending on
+  it, or with `--deps`). Changed files carry `additions`, `deletions` and `symbols[]` (changed
+  exported symbols: name, kind, added/modified/removed).
 - `edges[]` — `from` imports `to`, with kind (`import`, `type-import`, `re-export`,
-  `dynamic-import`) and imported names. Only edges with at least one changed end are kept.
+  `dynamic-import`) and imported names. Kept when at least one end changed, or along a chain
+  of impact. `change: "added" | "removed"` marks a dependency the PR introduced or dropped in
+  a file that existed before — the "this UI file now imports billing" signal reviewers need.
 - `groups[]` — review groups from the intent block, empty when the PR has none.
 
 ### 2. Intent block in the PR description
@@ -118,8 +122,8 @@ access rights as the code. The same layout works on GitLab and Bitbucket.
 
 | Command | Purpose | Stage |
 | --- | --- | --- |
-| `pr-atlas index` | Build the project dependency graph | 1 |
-| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON | 1 |
+| `pr-atlas index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
+| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`) | 1 ✅ |
 | `pr-atlas render <map.json>` | Single-file HTML and Mermaid preview | 2 |
 | `pr-atlas publish` | Data branch, PR comment, check run | 3 |
 | `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
@@ -159,21 +163,32 @@ comment, write the check-run summary.
 
 ### Analysis
 
-- TypeScript/JavaScript via the TypeScript compiler API, honouring `tsconfig` path aliases
-  (the pilot uses `@/`). TypeScript 7 is a native compiler without the classic in-process
-  JS API, so analysis uses TypeScript 6.x as a library dependency (to revisit when the
-  TypeScript 7 API is stable). The repo itself builds with TypeScript 7.
-- Changed symbols: exported declarations compared between base and head by a normalized
-  hash of their text.
-- Impact: reverse dependency edges from changed files, depth 1 by default (configurable).
+- Everything is read from git objects (`git cat-file --batch`), never from the working tree,
+  so the map matches the commits exactly.
+- TypeScript/JavaScript via the TypeScript compiler API (`packages/core/src/typescript/`).
+  Module resolution uses each file's own tsconfig — the one that includes it, closest to it —
+  so path aliases (`@/`), solution-style configs with `references` and per-package configs in
+  monorepos work. Imports of non-code files (`./index.css`) are linked by path. TypeScript 7 is
+  a native compiler without the classic in-process JS API, so analysis uses TypeScript 6.x,
+  installed under the alias `typescript6` so it never collides with a project's own
+  TypeScript. The repo itself builds with TypeScript 7.
+- Changed symbols: each export's **definition** is fingerprinted — its own declaration plus
+  every private (non-exported, non-imported) top-level declaration it uses, transitively.
+  A change in a private helper, or in the class behind `export const engine = new Engine()`,
+  marks the export as modified; a change in another export does not blame its callers. The
+  fingerprint is a hash of the token stream, so comments, formatting, semicolons and trailing
+  commas do not count.
+- Kinds: `hook` (`use*`), `component` (PascalCase function, arrow or `forwardRef`/`memo` in
+  `.tsx`/`.jsx`), `function`, `class`, `interface`, `type`, `enum`, `variable`, `other`.
+- Impact: unchanged importers of changed (and deleted) files, hop by hop, depth 1 by default.
 - Other languages through a language-adapter interface, implemented with tree-sitter.
 
 ## Packages
 
 | Package | Status |
 | --- | --- |
-| `@pr-atlas/core` — contracts and analysis | stage 0: contracts only |
-| `pr-atlas` — CLI | stage 0: command skeleton |
+| `@pr-atlas/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
+| `pr-atlas` — CLI | stage 1: `pr`, `index` |
 | `@pr-atlas/render` | planned, stage 2 |
 | `@pr-atlas/github-action` (or `action/` folder) | planned, stage 3 |
 | `plugin/` — Claude Code plugin | planned, stage 4 |
@@ -184,8 +199,8 @@ comment, write the check-run summary.
 
 | Stage | Result | Done when |
 | --- | --- | --- |
-| 0 | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
-| 1 | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
+| 0 ✅ | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
+| 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
 | 2 | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file |
 | 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
