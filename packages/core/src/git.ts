@@ -96,6 +96,18 @@ export class Git {
   }
 
   /**
+   * Unified diff from `from` to `to`, with the same rename detection as {@link diff}, so its
+   * per-file sections come in the same order as the entries `diff` returns.
+   */
+  async patch(from: string, to: string, context = 3): Promise<string> {
+    return this.run([
+      "-c", "core.quotePath=false",
+      "diff", "-M", "--no-color", "--no-ext-diff", "--no-textconv", `-U${context}`,
+      from, to,
+    ]);
+  }
+
+  /**
    * Reads many files of one commit with a single `git cat-file --batch` process.
    * Paths that are missing or not regular files are left out of the result.
    */

@@ -47,7 +47,24 @@ button.pa-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-throu
 .pa-legend svg { overflow: visible; }
 .pa-body { flex: 1; display: flex; min-height: 0; }
 .pa-canvas { flex: 1; overflow: auto; min-width: 0; }
-.pa-panel { width: 340px; flex: none; overflow: auto; border-left: 1px solid var(--border); background: var(--panel); padding: 12px 14px; }
+.pa-panel { width: 440px; flex: none; overflow: auto; background: var(--panel); padding: 12px 14px; }
+.pa-resize { width: 5px; flex: none; cursor: col-resize; background: var(--border); }
+.pa-resize:hover { background: var(--focus); }
+.pa-diff { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; border: 1px solid var(--border);
+  border-radius: 6px; overflow: auto; background: var(--bg); margin: 6px 0 10px; max-height: 70vh; }
+.pa-diff table { border-collapse: collapse; min-width: 100%; }
+.pa-diff td { padding: 0 8px; white-space: pre; vertical-align: top; }
+.pa-diff td.num { color: var(--muted); text-align: right; user-select: none; width: 1%; padding: 0 6px; }
+.pa-diff tr.add td { background: var(--added-bg); }
+.pa-diff tr.del td { background: var(--deleted-bg); }
+.pa-diff tr.add td.code { color: var(--fg); }
+.pa-diff tr.hunk td { color: var(--muted); background: var(--panel); }
+.pa-diff tr.note td { color: var(--muted); font-style: italic; }
+.pa-usages { max-height: 40vh; }
+.pa-usage-head { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pa-symbols { list-style: none; padding-left: 0; }
+.pa-symbols details summary { cursor: pointer; }
+.pa-symbols details[open] summary { margin-bottom: 4px; }
 .pa-panel h2 { font-size: 14px; margin: 0 0 2px; word-break: break-all; }
 .pa-panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
 .pa-panel p { margin: 4px 0; }

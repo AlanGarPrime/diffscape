@@ -7,6 +7,8 @@ import { analyzeTypeScript, languageOf, needsContent, type FileAnalysis } from "
 export interface ProjectGraph {
   sha: string;
   files: ReadonlySet<string>;
+  /** Loaded file contents (sources and project configs). */
+  contents: ReadonlyMap<string, string>;
   analyses: ReadonlyMap<string, FileAnalysis>;
   /** Edges by the importing file. */
   outgoing: ReadonlyMap<string, readonly Edge[]>;
@@ -26,7 +28,7 @@ export function graphFromSnapshot(snapshot: Snapshot): ProjectGraph {
       push(incoming, edge.to, edge);
     }
   }
-  return { sha: snapshot.sha, files: snapshot.files, analyses, outgoing, incoming };
+  return { sha: snapshot.sha, files: snapshot.files, contents: snapshot.contents, analyses, outgoing, incoming };
 }
 
 export async function loadGraph(git: Git, sha: string): Promise<ProjectGraph> {

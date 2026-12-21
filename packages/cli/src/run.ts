@@ -49,6 +49,8 @@ const COMMANDS: Command[] = [
       "  --pr <number>         Pull request number to record in the map",
       "  --impact-depth <n>    Hops of unchanged importers to show (default: 1, 0 = none)",
       "  --deps                Also show unchanged files that changed files import",
+      "  --no-diffs            Leave out diffs, symbol diffs and usages (smaller map)",
+      "  --max-diff-lines <n>  Diff lines kept in the whole map (default: 6000; 400 per file)",
       "  --repo <path>         Repository directory (default: current directory)",
       "  --out <file>          Write JSON to a file instead of stdout",
       "  --html <file>         Also write the interactive HTML map",
@@ -64,9 +66,15 @@ const COMMANDS: Command[] = [
       pr: { type: "string" },
       "impact-depth": { type: "string" },
       deps: { type: "boolean" },
+      diffs: { type: "boolean", default: true },
+      "max-diff-lines": { type: "string" },
     },
     run: async (values, _positionals, io) => {
       const map = await buildPrMap({
+        diffs: values["diffs"] !== false,
+        ...(typeof values["max-diff-lines"] === "string"
+          ? { maxDiffLines: nonNegativeInt(values["max-diff-lines"], "--max-diff-lines") }
+          : {}),
         cwd: repoDir(values),
         ...(typeof values["base"] === "string" ? { base: values["base"] } : {}),
         ...(typeof values["head"] === "string" ? { head: values["head"] } : {}),
@@ -199,6 +207,8 @@ export async function run(argv: readonly string[], io: Io = processIo): Promise<
       options: { ...command.options, help: { type: "boolean", short: "h" } },
       strict: true,
       allowPositionals: command.positionals === true,
+      // `--no-diffs` turns off a boolean that defaults to on.
+      allowNegative: true,
     }));
   } catch (error) {
     io.err(`${(error as Error).message}\n\n${(command.usage ?? []).join("\n")}\n`);

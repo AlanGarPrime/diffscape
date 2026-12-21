@@ -1,3 +1,4 @@
+import { diffLineCount, diffLines, limitDiff, parsePatch } from "./diff.js";
 import { Git, GitError, type DiffEntry } from "./git.js";
 import { loadGraph, type ProjectGraph } from "./graph.js";
 import { parseRemote } from "./remote.js";
@@ -5,12 +6,22 @@ import {
   PR_MAP_SCHEMA_VERSION,
   type ChangeStatus,
   type Edge,
+  type FileDiff,
   type FileNode,
   type FileStatus,
   type PrMap,
   type SymbolChange,
 } from "./schema.js";
-import { languageOf, type ExportedSymbol } from "./typescript/analyze.js";
+import { languageOf, type ExportedSymbol, type ImportRef } from "./typescript/analyze.js";
+import { findUsages, type WantedSymbol } from "./typescript/usages.js";
+
+/** Most diff lines kept for one file; the rest is on the code host. */
+export const MAX_FILE_DIFF_LINES = 400;
+/** Default for {@link BuildPrMapOptions.maxDiffLines}. */
+export const DEFAULT_MAX_DIFF_LINES = 6000;
+/** Most lines of one symbol's definition diff. */
+const MAX_SYMBOL_DIFF_LINES = 120;
+const LOCKFILES = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"]);
 
 export interface BuildPrMapOptions {
   /** Any directory inside the repository. */
@@ -23,6 +34,13 @@ export interface BuildPrMapOptions {
   impactDepth?: number;
   /** Also show unchanged files that changed files depend on. Default false. */
   includeDependencies?: boolean;
+  /**
+   * Include the changes themselves: file diffs, symbol diffs, usages of changed symbols.
+   * Default true. Without them the map is smaller but the viewer can only link to the host.
+   */
+  diffs?: boolean;
+  /** Most diff lines in the whole map (sources first, lockfiles last). Default 6000. */
+  maxDiffLines?: number;
   pr?: PrMap["pr"];
   /** Version of the tool that produced the map. */
   toolVersion: string;
@@ -44,8 +62,10 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
   const headSha = await git.resolve(headRef);
   const mergeBase = await git.mergeBase(baseTip, headSha);
 
-  const [diff, baseGraph, headGraph, remote] = await Promise.all([
+  const withDiffs = options.diffs ?? true;
+  const [diff, patch, baseGraph, headGraph, remote] = await Promise.all([
     git.diff(mergeBase, headSha),
+    withDiffs ? git.patch(mergeBase, headSha) : Promise.resolve(undefined),
     loadGraph(git, mergeBase),
     loadGraph(git, headSha),
     git.remoteUrl(),
@@ -53,6 +73,9 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
   const { files, edges } = computeChangeMap(diff, baseGraph, headGraph, {
     impactDepth: options.impactDepth ?? 1,
     includeDependencies: options.includeDependencies ?? false,
+    ...(patch === undefined
+      ? { details: false }
+      : { details: true, fileDiffs: fileDiffs(diff, patch, options.maxDiffLines ?? DEFAULT_MAX_DIFF_LINES) }),
   });
 
   const map: PrMap = {
@@ -77,9 +100,43 @@ async function findDefaultBase(git: Git): Promise<string> {
   throw new GitError(`No base branch found (tried ${DEFAULT_BASES.join(", ")}); pass one explicitly`);
 }
 
+/**
+ * Diffs of the changed files by path, within the line budget: analysed sources first, other
+ * files next, lockfiles last; each file capped at {@link MAX_FILE_DIFF_LINES}.
+ */
+function fileDiffs(entries: readonly DiffEntry[], patch: string, maxLines: number): Map<string, FileDiff> {
+  const sections = parsePatch(patch);
+  const result = new Map<string, FileDiff>();
+  // git prints the patch in the same order as --name-status; if that ever differs, skip diffs
+  // rather than attach them to the wrong files.
+  if (sections.length !== entries.length) return result;
+
+  const rank = (path: string): number =>
+    languageOf(path) ? 0 : LOCKFILES.has(path.slice(path.lastIndexOf("/") + 1)) ? 2 : 1;
+  const order = entries
+    .map((entry, index) => ({ entry, section: sections[index]! }))
+    .sort((a, b) => rank(a.entry.path) - rank(b.entry.path) || a.entry.path.localeCompare(b.entry.path));
+
+  let budget = maxLines;
+  for (const { entry, section } of order) {
+    if (section.binary) {
+      result.set(entry.path, { hunks: [], binary: true });
+      continue;
+    }
+    const limited = limitDiff(section, Math.min(MAX_FILE_DIFF_LINES, Math.max(0, budget)));
+    budget -= diffLineCount(limited);
+    result.set(entry.path, limited);
+  }
+  return result;
+}
+
 export interface ChangeMapOptions {
   impactDepth: number;
   includeDependencies: boolean;
+  /** Add symbol diffs and usages of changed symbols. */
+  details?: boolean;
+  /** File diffs by path (already limited). */
+  fileDiffs?: ReadonlyMap<string, FileDiff>;
 }
 
 /** The file and edge part of a PR map, from a diff and the graphs of both sides. */
@@ -117,9 +174,11 @@ export function computeChangeMap(
     const before = basePath === undefined ? undefined : baseGraph.analyses.get(basePath);
     const after = entry.status === "deleted" ? undefined : headGraph.analyses.get(entry.path);
     if (before || after) {
-      const symbols = diffSymbols(before?.exports ?? [], after?.exports ?? []);
+      const symbols = diffSymbols(before?.exports ?? [], after?.exports ?? [], options.details ?? false);
       if (symbols.length > 0) node.symbols = symbols;
     }
+    const fileDiff = options.fileDiffs?.get(entry.path);
+    if (fileDiff) node.diff = fileDiff;
   }
 
   // Unchanged files that depend on changed ones, hop by hop.
@@ -206,6 +265,8 @@ export function computeChangeMap(
     }
   }
 
+  if (options.details) addUsages(nodes, deleted, baseGraph, headGraph);
+
   return {
     files: [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path)),
     edges: [...edges.values()].sort(
@@ -226,14 +287,70 @@ function keepEdge(from: FileNode, to: FileNode): boolean {
   );
 }
 
-function diffSymbols(before: readonly ExportedSymbol[], after: readonly ExportedSymbol[]): SymbolChange[] {
+/**
+ * For every file on the map, the lines where it uses a symbol that a changed file modified
+ * or removed — so a reviewer sees what to check in files the PR did not touch.
+ */
+function addUsages(
+  nodes: ReadonlyMap<string, FileNode>,
+  deleted: ReadonlySet<string>,
+  baseGraph: ProjectGraph,
+  headGraph: ProjectGraph,
+): void {
+  const changedSymbols = new Map<string, Set<string>>();
+  for (const node of nodes.values()) {
+    const names = node.symbols?.filter((symbol) => symbol.status !== "added").map((symbol) => symbol.name);
+    if (names?.length) changedSymbols.set(node.path, new Set(names));
+  }
+  if (changedSymbols.size === 0) return;
+
+  for (const node of nodes.values()) {
+    if (node.status === "deleted") continue;
+    const text = headGraph.contents.get(node.path);
+    if (text === undefined) continue;
+
+    const wanted = new Map<string, WantedSymbol>();
+    const collect = (refs: readonly ImportRef[]): void => {
+      for (const ref of refs) {
+        const names = changedSymbols.get(ref.to);
+        if (!names) continue;
+        for (const binding of ref.bindings) {
+          const symbols = binding.imported === "*" ? [...names] : names.has(binding.imported) ? [binding.imported] : [];
+          for (const symbol of symbols) {
+            const entry: WantedSymbol = { from: ref.to, symbol, local: binding.local, namespace: binding.imported === "*" };
+            wanted.set(`${entry.from}\0${symbol}\0${entry.local}`, entry);
+          }
+        }
+      }
+    };
+    collect(headGraph.analyses.get(node.path)?.imports ?? []);
+    // An unchanged file importing a deleted one: its import only resolves at base.
+    if (!isChange(node.status)) {
+      collect((baseGraph.analyses.get(node.path)?.imports ?? []).filter((ref) => deleted.has(ref.to)));
+    }
+
+    const usages = findUsages(node.path, text, [...wanted.values()]);
+    if (usages.length > 0) node.usages = usages;
+  }
+}
+
+function diffSymbols(
+  before: readonly ExportedSymbol[],
+  after: readonly ExportedSymbol[],
+  withDiffs: boolean,
+): SymbolChange[] {
   const previous = new Map(before.map((symbol) => [symbol.name, symbol]));
   const current = new Set(after.map((symbol) => symbol.name));
   const changes: SymbolChange[] = [];
   for (const symbol of after) {
     const old = previous.get(symbol.name);
-    if (!old) changes.push({ name: symbol.name, kind: symbol.kind, status: "added" });
-    else if (old.hash !== symbol.hash) changes.push({ name: symbol.name, kind: symbol.kind, status: "modified" });
+    if (!old) {
+      changes.push({ name: symbol.name, kind: symbol.kind, status: "added" });
+    } else if (old.hash !== symbol.hash) {
+      const change: SymbolChange = { name: symbol.name, kind: symbol.kind, status: "modified" };
+      if (withDiffs) change.diff = limitDiff({ hunks: diffLines(old.text, symbol.text, 2) }, MAX_SYMBOL_DIFF_LINES);
+      changes.push(change);
+    }
   }
   for (const symbol of before) {
     if (!current.has(symbol.name)) changes.push({ name: symbol.name, kind: symbol.kind, status: "removed" });

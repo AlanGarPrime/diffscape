@@ -40,6 +40,49 @@ export interface SymbolChange {
   name: string;
   kind: SymbolKind;
   status: "added" | "modified" | "removed";
+  /**
+   * For modified symbols: how the definition changed — the declaration plus the private
+   * helpers it uses, so a change that only touched a helper is visible too.
+   */
+  diff?: TextDiff;
+}
+
+/** One hunk of a unified diff. */
+export interface DiffHunk {
+  /** First line and line count on the old side (as in `@@ -oldStart,oldLines`). */
+  oldStart: number;
+  oldLines: number;
+  /** First line and line count on the new side. */
+  newStart: number;
+  newLines: number;
+  /** Text after the `@@` header, usually the enclosing function. */
+  section?: string;
+  /** Lines prefixed with " " (context), "+" (added), "-" (removed) or "\" (no newline at end). */
+  lines: string[];
+}
+
+export interface TextDiff {
+  hunks: DiffHunk[];
+  /** Some hunks or lines were left out to keep the map small. */
+  truncated?: boolean;
+}
+
+/** The changes of one file, as in the pull request's diff. */
+export interface FileDiff extends TextDiff {
+  /** Binary file: no text diff. */
+  binary?: boolean;
+}
+
+/** Where a file uses a symbol that this pull request modified or removed. */
+export interface SymbolUsage {
+  /** The changed file that exports the symbol. */
+  from: string;
+  /** Exported name (`default` for default exports). */
+  symbol: string;
+  /** Lines of this file that reference the symbol, 1-based, with their text. */
+  lines: { line: number; text: string }[];
+  /** How many more lines reference it but were left out. */
+  more?: number;
 }
 
 export interface FileNode {
@@ -59,6 +102,10 @@ export interface FileNode {
   symbols?: SymbolChange[];
   /** For `impacted` files: number of dependency hops to the nearest changed file. */
   impactDepth?: number;
+  /** The file's changes; only for changed files, unless diffs were turned off. */
+  diff?: FileDiff;
+  /** Places where this file uses symbols the PR modified or removed. */
+  usages?: SymbolUsage[];
 }
 
 export type EdgeKind = "import" | "type-import" | "re-export" | "dynamic-import";
