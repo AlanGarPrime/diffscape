@@ -1,0 +1,25 @@
+# pr-atlas maps its own pull requests, using the action from the PR's own code.
+name: pr-atlas
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+
+concurrency:
+  group: pr-atlas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: ./

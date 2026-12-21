@@ -46,6 +46,14 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   viewer builds DOM with `textContent`/`setAttribute`, never `innerHTML`: paths and titles
   come from other people's repositories. It lives in a shadow root; styles are in
   [styles.ts](packages/render/src/viewer/styles.ts) with light/dark CSS variables.
+- `packages/github` is the only code that talks to a code host. It uses the built-in `fetch`
+  (no Octokit). Tests run against [FakeGitHub](packages/github/src/test-utils/fake-github.ts),
+  an in-memory API; extend it when publishing uses a new endpoint. Tokens come only from the
+  environment (`GITHUB_TOKEN`), never from flags or files — they would end up in logs.
+- [action.yml](action.yml) is a composite action that builds pr-atlas from its own files and
+  runs the CLI; pass inputs to scripts through `env:`, never `${{ }}` inside `run:` (script
+  injection). The repo runs it on its own PRs ([.github/workflows/pr-atlas.yml](.github/workflows/pr-atlas.yml)),
+  so a PR here is a real test of the action.
 - pnpm blocks dependencies' install scripts; `allowBuilds` in
   [pnpm-workspace.yaml](pnpm-workspace.yaml) records each decision (esbuild: false — it works
   without its postinstall). A new dependency with a build script fails `pnpm install` until it

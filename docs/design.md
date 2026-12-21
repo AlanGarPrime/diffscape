@@ -125,7 +125,9 @@ from conflicting.
 
 Branch `pr-atlas-data` (orphan, no code), file `prs/<number>.json` overwritten on every push;
 git history keeps earlier versions. Readers fetch it through the vendor API with the same
-access rights as the code. The same layout works on GitLab and Bitbucket.
+access rights as the code. The same layout works on GitLab and Bitbucket. The GitHub adapter
+creates the branch on first use (a commit with a README and no parents) and writes through
+the contents API, retrying when another run moved the branch in between.
 
 ## Components
 
@@ -136,7 +138,8 @@ access rights as the code. The same layout works on GitLab and Bitbucket.
 | `pr-atlas index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
 | `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`, `--no-diffs`, `--max-diff-lines`) | 1 ✅ |
 | `pr-atlas render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
-| `pr-atlas publish` | Data branch, PR comment, check run | 3 |
+| `pr-atlas pr --event <file>` | Same, from a GitHub `pull_request` event: base/head SHAs, PR number and title, review groups from the description | 3 ✅ |
+| `pr-atlas publish <map.json>` | Data branch, check run, PR comment (`--map-url`, `--no-data`, `--no-check`, `--no-comment`, `--dry-run`); token from `GITHUB_TOKEN` only | 3 ✅ |
 | `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
 | `pr-atlas init` | Create `.pr-atlas/` and the CI workflow in a project | 4 |
 
@@ -156,11 +159,34 @@ There is no CI skill: CI has no agent. CI is a GitHub Action calling the same CL
 
 ### GitHub Action
 
-Runs on `pull_request` (`opened`, `synchronize`, `reopened`, `edited` — the last one picks up a
-new intent block). Permissions: `contents: write` (data branch), `pull-requests: write`
-(comment), `checks: write`. Steps: build the map, merge the intent block, push
-`prs/<n>.json`, upload the HTML map as a non-zipped artifact, create or update one sticky
-comment, write the check-run summary.
+A composite action at the repository root ([action.yml](../action.yml)); projects copy
+[templates/github/pr-atlas.yml](../templates/github/pr-atlas.yml). Runs on `pull_request`
+(`opened`, `synchronize`, `reopened`, `edited` — the last one picks up a new intent block)
+after `actions/checkout` with `fetch-depth: 0`. Permissions: `contents: write` (data branch),
+`pull-requests: write` (comment), `checks: write`.
+
+Steps: build pr-atlas from the action's own files (not on npm yet), `pr-atlas pr --event`
+(map + HTML, intent merged), upload the HTML as a non-zipped artifact, `pr-atlas publish`
+with the artifact URL. Publishing does three independent steps — a failing one does not stop
+the others, and the step fails at the end with all errors listed:
+
+- **Data branch**: `prs/<number>.json`.
+- **Check run** "pr-atlas", conclusion `neutral` (informational, never blocks a merge): the
+  summary as output, the map as details link, file annotations for exported API changes and
+  new dependencies. A rerun on the same commit (PR edited) updates it instead of adding one.
+- **Comment**: one per PR, found by a hidden marker and updated on every run: numbers, link to
+  the map, review order, exported API changes with how many files use them, a collapsed
+  Mermaid preview.
+
+The summary also goes to the workflow run's summary page. Pull requests from forks get a
+read-only token, so the action builds and uploads the map but publishes nothing.
+
+The pr-atlas repository runs the action on its own pull requests (`uses: ./`).
+
+Open: GitHub shows non-zipped HTML artifacts in the browser, but whether it runs their
+scripts is undocumented. If it does not, the fallback is a static viewer page that loads
+`prs/<number>.json` from the data branch (works without login for public repositories), and
+the browser extension of stage 5.
 
 ### Rendering and viewers
 
@@ -221,7 +247,8 @@ comment, write the check-run summary.
 | `@pr-atlas/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
 | `pr-atlas` — CLI | stage 2: `pr`, `index`, `render` |
 | `@pr-atlas/render` — HTML page, browser viewer, Mermaid | stage 2 |
-| `@pr-atlas/github-action` (or `action/` folder) | planned, stage 3 |
+| `@pr-atlas/github` — events, REST client, publishing | stage 3 |
+| `action.yml` — composite GitHub Action | stage 3 |
 | `plugin/` — Claude Code plugin | planned, stage 4 |
 | `extension/` — Chrome/Edge | planned, stage 5 |
 | `@pr-atlas/react` | planned, stage 6 |
@@ -234,7 +261,7 @@ comment, write the check-run summary.
 | 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
-| 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file |
+| 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (built; verifying on pr-atlas's own PR, then the pilot) |
 | 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |

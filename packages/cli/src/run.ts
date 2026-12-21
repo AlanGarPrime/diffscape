@@ -1,16 +1,30 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { PR_MAP_SCHEMA_VERSION, buildPrMap, buildProjectIndex, type PrMap } from "@pr-atlas/core";
-import { renderHtml, renderMermaidMarkdown } from "@pr-atlas/render";
+import { PR_MAP_SCHEMA_VERSION, applyIntent, buildPrMap, buildProjectIndex, type PrMap } from "@pr-atlas/core";
+import {
+  DEFAULT_DATA_BRANCH,
+  GitHubClient,
+  checkRunPayload,
+  commentBody,
+  publishMap,
+  readPullRequestEvent,
+  type PullRequestContext,
+  type PublishTarget,
+} from "@pr-atlas/github";
+import { renderHtml, renderMermaidMarkdown, renderSummaryMarkdown } from "@pr-atlas/render";
 
 export interface Io {
   out(text: string): void;
   err(text: string): void;
   /** Reads standard input (for `render -`). */
   stdin?(): Promise<string>;
+  /** Environment variables (GITHUB_TOKEN and friends). Default: process.env. */
+  env?: Record<string, string | undefined>;
+  /** HTTP client for the GitHub API. Default: global fetch. */
+  fetch?: typeof fetch;
 }
 
 const processIo: Io = {
@@ -47,6 +61,8 @@ const COMMANDS: Command[] = [
       "  --base <ref>          Target branch (default: origin/HEAD, origin/main, main, master)",
       "  --head <ref>          Branch or commit with the changes (default: HEAD)",
       "  --pr <number>         Pull request number to record in the map",
+      "  --event <file>        GitHub pull_request event ($GITHUB_EVENT_PATH): base, head, PR number,",
+      "                        title and the review groups from the PR description",
       "  --impact-depth <n>    Hops of unchanged importers to show (default: 1, 0 = none)",
       "  --deps                Also show unchanged files that changed files import",
       "  --no-diffs            Leave out diffs, symbol diffs and usages (smaller map)",
@@ -68,22 +84,40 @@ const COMMANDS: Command[] = [
       deps: { type: "boolean" },
       diffs: { type: "boolean", default: true },
       "max-diff-lines": { type: "string" },
+      event: { type: "string" },
     },
     run: async (values, _positionals, io) => {
-      const map = await buildPrMap({
+      const event = typeof values["event"] === "string" ? await readEvent(values["event"]) : undefined;
+      const base = typeof values["base"] === "string" ? values["base"] : event?.baseSha;
+      const head = typeof values["head"] === "string" ? values["head"] : event?.headSha;
+      const pr: PrMap["pr"] | undefined =
+        typeof values["pr"] === "string"
+          ? { number: positiveInt(values["pr"], "--pr") }
+          : event
+            ? { number: event.number, ...(event.title ? { title: event.title } : {}), ...(event.url ? { url: event.url } : {}) }
+            : undefined;
+
+      let map = await buildPrMap({
         diffs: values["diffs"] !== false,
         ...(typeof values["max-diff-lines"] === "string"
           ? { maxDiffLines: nonNegativeInt(values["max-diff-lines"], "--max-diff-lines") }
           : {}),
         cwd: repoDir(values),
-        ...(typeof values["base"] === "string" ? { base: values["base"] } : {}),
-        ...(typeof values["head"] === "string" ? { head: values["head"] } : {}),
-        ...(typeof values["pr"] === "string" ? { pr: { number: positiveInt(values["pr"], "--pr") } } : {}),
+        ...(base !== undefined ? { base } : {}),
+        ...(head !== undefined ? { head } : {}),
+        ...(pr ? { pr } : {}),
         impactDepth:
           typeof values["impact-depth"] === "string" ? nonNegativeInt(values["impact-depth"], "--impact-depth") : 1,
         includeDependencies: values["deps"] === true,
         toolVersion: VERSION,
       });
+      if (event) {
+        // Show branch names rather than the SHAs the map was built from.
+        map = { ...map, base: { ...map.base, ref: event.baseRef }, head: { ...map.head, ref: event.headRef } };
+        const intent = applyIntent(map, event.body);
+        map = intent.map;
+        if (intent.warning) io.err(`pr-atlas: ${intent.warning}\n`);
+      }
       if (typeof values["html"] === "string") await writeOutput(values["html"], await renderHtml(map), io);
       await emit(json(map, values), values, io);
       return 0;
@@ -151,7 +185,99 @@ const COMMANDS: Command[] = [
       return 0;
     },
   },
-  { name: "publish", stage: 3, summary: "Publish a change map: data branch, PR comment, check run" },
+  {
+    name: "publish",
+    stage: 3,
+    summary: "Publish a change map to its GitHub pull request: data branch, check run, comment",
+    usage: [
+      "pr-atlas publish <map.json> [options]",
+      "",
+      "Needs GITHUB_TOKEN in the environment (in Actions: env: GITHUB_TOKEN: ${{ github.token }})",
+      "with contents, pull-requests and checks write permissions.",
+      "",
+      "  --map-url <url>        Link to the interactive map (e.g. the uploaded HTML artifact)",
+      "  --event <file>         GitHub event; PRs from forks are skipped (their token is read-only)",
+      "  --repository <o/name>  Repository (default: $GITHUB_REPOSITORY, then the map's origin)",
+      `  --data-branch <name>   Branch for prs/<number>.json (default: ${DEFAULT_DATA_BRANCH})`,
+      "  --no-data              Do not write the data branch",
+      "  --no-check             Do not create a check run",
+      "  --no-comment           Do not post or update the PR comment",
+      "  --dry-run              Print what would be published; no token needed",
+    ],
+    positionals: true,
+    options: {
+      "map-url": { type: "string" },
+      event: { type: "string" },
+      repository: { type: "string" },
+      "data-branch": { type: "string" },
+      data: { type: "boolean", default: true },
+      check: { type: "boolean", default: true },
+      comment: { type: "boolean", default: true },
+      "dry-run": { type: "boolean" },
+    },
+    run: async (values, positionals, io) => {
+      const [input] = positionals;
+      if (input === undefined || positionals.length > 1) throw new Error("expects one map file");
+      const map = parseMap(await readFile(resolve(input), "utf8"), input);
+      const env = io.env ?? process.env;
+      const event = typeof values["event"] === "string" ? await readEvent(values["event"]) : undefined;
+      if (event?.fromFork) {
+        io.err("pr-atlas: pull request from a fork — the workflow token is read-only, nothing published.\n");
+        return 0;
+      }
+
+      const target = publishTarget(map, values, env, event);
+      const mapUrl = typeof values["map-url"] === "string" && values["map-url"] !== "" ? values["map-url"] : undefined;
+      const options = {
+        ...(mapUrl ? { mapUrl } : {}),
+        comment: values["comment"] !== false,
+        check: values["check"] !== false,
+        dataBranch: values["data"] === false ? (false as const) : typeof values["data-branch"] === "string" ? values["data-branch"] : DEFAULT_DATA_BRANCH,
+        toolVersion: VERSION,
+      };
+
+      if (values["dry-run"]) {
+        const check = checkRunPayload(map, target, options) as { output: { title: string; annotations: unknown[] } };
+        io.out(
+          [
+            `Target: ${target.owner}/${target.repo}#${target.number} at ${target.headSha.slice(0, 7)}`,
+            options.dataBranch ? `Data: ${options.dataBranch}:prs/${target.number}.json` : "Data: skipped",
+            options.check ? `Check run: "${check.output.title}" with ${check.output.annotations.length} annotations` : "Check run: skipped",
+            options.comment ? "Comment:" : "Comment: skipped",
+            ...(options.comment ? ["", commentBody(map, options)] : []),
+          ].join("\n") + "\n",
+        );
+        return 0;
+      }
+
+      const token = env["GITHUB_TOKEN"];
+      if (!token) throw new Error("GITHUB_TOKEN is not set (in Actions: env: GITHUB_TOKEN: ${{ github.token }})");
+      const client = new GitHubClient({
+        token,
+        ...(env["GITHUB_API_URL"] ? { apiUrl: env["GITHUB_API_URL"] } : {}),
+        ...(io.fetch ? { fetch: io.fetch } : {}),
+      });
+      const report = await publishMap(client, map, target, options);
+
+      if (report.data) io.err(`pr-atlas: wrote ${report.data.branch}:${report.data.path}${report.data.createdBranch ? " (created the branch)" : ""}\n`);
+      if (report.check) io.err(`pr-atlas: check run ${report.check.url}\n`);
+      if (report.comment) io.err(`pr-atlas: ${report.comment.action} comment ${report.comment.url}\n`);
+      for (const error of report.errors) io.err(`pr-atlas publish: ${error}\n`);
+
+      // In GitHub Actions: step outputs and the run's summary page.
+      if (env["GITHUB_OUTPUT"]) {
+        const outputs = [
+          report.comment ? `comment-url=${report.comment.url}` : "",
+          report.check ? `check-url=${report.check.url}` : "",
+        ].filter(Boolean);
+        if (outputs.length) await appendFile(env["GITHUB_OUTPUT"], `${outputs.join("\n")}\n`);
+      }
+      if (env["GITHUB_STEP_SUMMARY"]) {
+        await appendFile(env["GITHUB_STEP_SUMMARY"], renderSummaryMarkdown(map, mapUrl ? { mapUrl } : {}));
+      }
+      return report.errors.length > 0 ? 1 : 0;
+    },
+  },
   { name: "intent", stage: 4, summary: "Read or write the intent block in a PR description" },
   { name: "init", stage: 4, summary: "Set up .pr-atlas/ and the CI workflow in a project" },
 ];
@@ -255,6 +381,39 @@ function parseMap(source: string, name: string): PrMap {
     throw new Error(`${name} is not a pr-atlas map (schema ${PR_MAP_SCHEMA_VERSION}); create one with "pr-atlas pr"`);
   }
   return { ...map, groups: map.groups ?? [] } as PrMap;
+}
+
+async function readEvent(file: string): Promise<PullRequestContext> {
+  const text = await readFile(resolve(file), "utf8");
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} is not valid JSON: ${(error as Error).message}`);
+  }
+  return readPullRequestEvent(payload);
+}
+
+/** Repository and PR to publish to: flags, then the Actions environment, then the map itself. */
+function publishTarget(
+  map: PrMap,
+  values: Values,
+  env: Record<string, string | undefined>,
+  event: PullRequestContext | undefined,
+): PublishTarget {
+  const named = typeof values["repository"] === "string" ? values["repository"] : env["GITHUB_REPOSITORY"];
+  let owner = event?.owner ?? map.repo.owner;
+  let repo = event?.repo ?? map.repo.name;
+  if (named) {
+    const slash = named.lastIndexOf("/");
+    if (slash <= 0 || slash === named.length - 1) throw new Error(`--repository must look like owner/name, got "${named}"`);
+    owner = named.slice(0, slash);
+    repo = named.slice(slash + 1);
+  }
+  if (!owner || !repo) throw new Error("Cannot tell the repository: pass --repository owner/name");
+  const number = event?.number ?? map.pr?.number;
+  if (number === undefined) throw new Error("The map has no pull request number: build it with --pr or --event");
+  return { owner, repo, number, headSha: map.head.sha };
 }
 
 function repoDir(values: Values): string {

@@ -1,6 +1,7 @@
 export * from "./schema.js";
 export {
   IntentBlockError,
+  applyIntent,
   encodeIntentBlock,
   extractIntentBlock,
   parseIntent,

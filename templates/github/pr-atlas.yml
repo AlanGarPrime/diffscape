@@ -1,0 +1,27 @@
+# pr-atlas: a change map for every pull request.
+# Copy to .github/workflows/pr-atlas.yml in your repository.
+name: pr-atlas
+
+on:
+  pull_request:
+    # `edited` picks up review groups written into the PR description.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: write # data branch with prs/<number>.json
+  pull-requests: write # the PR comment
+  checks: write # the check run
+
+concurrency:
+  group: pr-atlas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the merge base must be in the clone
+
+      - uses: AlanGarPrime/pr-atlas@main

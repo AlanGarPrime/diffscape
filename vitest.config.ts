@@ -9,6 +9,7 @@ export default defineConfig({
     alias: {
       "@pr-atlas/core": source("./packages/core/src/index.ts"),
       "@pr-atlas/render": source("./packages/render/src/index.ts"),
+      "@pr-atlas/github": source("./packages/github/src/index.ts"),
     },
   },
   test: {

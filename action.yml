@@ -1,0 +1,118 @@
+name: pr-atlas
+description: Change map of a pull request — a PR comment with a preview, a Checks summary and an interactive HTML map.
+author: Alexander Garkavenko
+branding:
+  icon: map
+  color: blue
+
+# Use on `pull_request` events, after actions/checkout with `fetch-depth: 0`.
+# The job needs `contents: write` (data branch), `pull-requests: write` (comment) and
+# `checks: write` (check run). See templates/github/pr-atlas.yml.
+
+inputs:
+  token:
+    description: Token with contents, pull-requests and checks write permissions.
+    default: ${{ github.token }}
+  impact-depth:
+    description: Hops of unchanged importers to show as impacted.
+    default: "1"
+  max-diff-lines:
+    description: Diff lines kept in the whole map (400 per file at most).
+    default: "6000"
+  comment:
+    description: Post or update the PR comment ("true" or "false").
+    default: "true"
+  check:
+    description: Create or update the check run ("true" or "false").
+    default: "true"
+  data-branch:
+    description: Branch for prs/<number>.json, read by the browser extension; empty to skip.
+    default: pr-atlas-data
+  retention-days:
+    description: Days to keep the HTML map artifact.
+    default: "30"
+
+outputs:
+  map-url:
+    description: Link to the interactive HTML map (the uploaded artifact).
+    value: ${{ steps.upload.outputs.artifact-url }}
+  comment-url:
+    description: Link to the PR comment.
+    value: ${{ steps.publish.outputs.comment-url }}
+  check-url:
+    description: Link to the check run.
+    value: ${{ steps.publish.outputs.check-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the event
+      if: github.event_name != 'pull_request'
+      shell: bash
+      run: |
+        echo "::error::pr-atlas runs on pull_request events, not $GITHUB_EVENT_NAME"
+        exit 1
+
+    # pr-atlas is not on npm yet: build it from the action's own checkout.
+    - uses: pnpm/action-setup@v6
+      with:
+        version: 11.20.0
+
+    # No dependency cache: setup-node can only hash lockfiles inside the workspace, and a
+    # remote action lives outside it. Installing takes seconds.
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Build pr-atlas
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Build the change map
+      id: map
+      shell: bash
+      env:
+        IMPACT_DEPTH: ${{ inputs.impact-depth }}
+        MAX_DIFF_LINES: ${{ inputs.max-diff-lines }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        out="$RUNNER_TEMP/pr-atlas"
+        mkdir -p "$out"
+        html="$out/pr-atlas-pr-$PR_NUMBER.html"
+        node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" pr \
+          --event "$GITHUB_EVENT_PATH" \
+          --impact-depth "$IMPACT_DEPTH" \
+          --max-diff-lines "$MAX_DIFF_LINES" \
+          --out "$out/map.json" \
+          --html "$html"
+        echo "html=$html" >> "$GITHUB_OUTPUT"
+        echo "json=$out/map.json" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the interactive map
+      id: upload
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.map.outputs.html }}
+        archive: false
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+
+    - name: Publish to the pull request
+      id: publish
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        MAP_JSON: ${{ steps.map.outputs.json }}
+        MAP_URL: ${{ steps.upload.outputs.artifact-url }}
+        DATA_BRANCH: ${{ inputs.data-branch }}
+        COMMENT: ${{ inputs.comment }}
+        CHECK: ${{ inputs.check }}
+      run: |
+        args=(publish "$MAP_JSON" --event "$GITHUB_EVENT_PATH" --map-url "$MAP_URL")
+        if [ -n "$DATA_BRANCH" ]; then args+=(--data-branch "$DATA_BRANCH"); else args+=(--no-data); fi
+        if [ "$COMMENT" != "true" ]; then args+=(--no-comment); fi
+        if [ "$CHECK" != "true" ]; then args+=(--no-check); fi
+        node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${args[@]}"
