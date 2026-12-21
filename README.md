@@ -7,10 +7,28 @@ of the file structure that shows only the affected paths, the dependency links b
 them, which exported symbols changed, which unchanged files are indirectly affected, and
 a suggested review order grouped by intent.
 
-> **Status: pre-alpha (stage 2).** For TypeScript/JavaScript projects `pr-atlas pr` builds
-> the change map of a branch and `--html` turns it into an interactive page; CI and the
-> Claude Code skills come next. See [docs/design.md](docs/design.md) for the design and the
-> roadmap.
+> **Status: pre-alpha (stage 3).** For TypeScript/JavaScript projects on GitHub: a GitHub
+> Action maps every pull request — a comment with a preview, a Checks summary and an
+> interactive HTML map. The Claude Code skills come next. See [docs/design.md](docs/design.md)
+> for the design and the roadmap.
+
+## Add it to a GitHub repository
+
+Copy [templates/github/pr-atlas.yml](templates/github/pr-atlas.yml) to
+`.github/workflows/pr-atlas.yml`. On every pull request it:
+
+- builds the change map of the PR (with the review order from its description, if any);
+- uploads the interactive map as an HTML artifact;
+- posts one comment (updated on every push) with the numbers, exported API changes and a
+  Mermaid preview;
+- adds a `pr-atlas` check with the same summary and notes on files whose API changed;
+- stores the map as `prs/<number>.json` in a `pr-atlas-data` branch, for the browser
+  extension.
+
+Pull requests from forks get a read-only token: the map is built and uploaded, nothing is
+posted.
+
+## Run it locally
 
 ```sh
 # from the repository you want to inspect
@@ -44,7 +62,8 @@ pnpm test    # vitest
 | Package | Path | Purpose |
 | --- | --- | --- |
 | `@pr-atlas/core` | [packages/core](packages/core) | Data contracts and analysis engine |
-| `@pr-atlas/render` | [packages/render](packages/render) | HTML page, browser viewer, Mermaid preview |
+| `@pr-atlas/render` | [packages/render](packages/render) | HTML page, browser viewer, Mermaid preview, summary |
+| `@pr-atlas/github` | [packages/github](packages/github) | Pull request events, publishing to GitHub |
 | `pr-atlas` | [packages/cli](packages/cli) | Command-line interface |
 
 ## License

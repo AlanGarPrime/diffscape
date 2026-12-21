@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   IntentBlockError,
+  applyIntent,
   encodeIntentBlock,
   extractIntentBlock,
   upsertIntentBlock,
 } from "./intent-block.js";
-import type { PrIntent } from "./schema.js";
+import type { PrIntent, PrMap } from "./schema.js";
 
 const intent: PrIntent = {
   schema: 1,
@@ -68,5 +69,39 @@ describe("intent block", () => {
     expect(() =>
       extractIntentBlock('<!-- pr-atlas:intent\n{"schema": 1, "groups": [{"id": "a", "title": "A", "files": [], "order": 0}]}\n-->'),
     ).toThrow(/order/);
+  });
+});
+
+describe("applyIntent", () => {
+  const map: PrMap = {
+    schema: 1,
+    tool: { name: "pr-atlas", version: "test" },
+    repo: { provider: "local" },
+    base: { sha: "b".repeat(40) },
+    head: { sha: "1911357abcdef".padEnd(40, "0") },
+    generatedAt: "2026-12-21T00:00:00.000Z",
+    files: [],
+    edges: [],
+    groups: [],
+  };
+
+  it("copies the groups in review order", () => {
+    const body = upsertIntentBlock("Text", { ...intent, groups: [...intent.groups].reverse() });
+    const { map: result, warning } = applyIntent(map, body);
+    expect(warning).toBeUndefined();
+    expect(result.groups.map((group) => group.id)).toEqual(["token", "routes"]);
+    expect(result.intentStale).toBeUndefined();
+  });
+
+  it("flags groups written for another commit", () => {
+    const { map: result } = applyIntent(map, upsertIntentBlock("", { ...intent, headSha: "deadbee" }));
+    expect(result.intentStale).toBe(true);
+  });
+
+  it("leaves the map alone without a block and warns about a damaged one", () => {
+    expect(applyIntent(map, "No block here")).toEqual({ map });
+    const damaged = applyIntent(map, "<!-- pr-atlas:intent\n{ nope\n-->");
+    expect(damaged.map).toBe(map);
+    expect(damaged.warning).toMatch(/^Ignored the pr-atlas intent block: Intent block is not valid JSON/);
   });
 });

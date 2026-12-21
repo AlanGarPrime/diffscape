@@ -1,0 +1,32 @@
+{
+  "name": "@pr-atlas/github",
+  "version": "0.0.0",
+  "description": "GitHub adapter for pr-atlas: pull request events, data branch, PR comment, check run",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "directory": "packages/github"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@pr-atlas/core": "workspace:*",
+    "@pr-atlas/render": "workspace:*"
+  }
+}

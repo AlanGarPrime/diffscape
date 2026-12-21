@@ -26,6 +26,9 @@ importers:
       '@pr-atlas/core':
         specifier: workspace:*
         version: link:../core
+      '@pr-atlas/github':
+        specifier: workspace:*
+        version: link:../github
       '@pr-atlas/render':
         specifier: workspace:*
         version: link:../render
@@ -35,6 +38,15 @@ importers:
       typescript6:
         specifier: npm:typescript@^6.0.3
         version: typescript@6.0.3
+
+  packages/github:
+    dependencies:
+      '@pr-atlas/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pr-atlas/render':
+        specifier: workspace:*
+        version: link:../render
 
   packages/render:
     dependencies:

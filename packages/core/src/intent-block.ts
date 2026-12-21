@@ -1,4 +1,4 @@
-import { INTENT_SCHEMA_VERSION, type PrIntent, type ReviewGroup } from "./schema.js";
+import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup } from "./schema.js";
 
 /**
  * The intent block is an HTML comment in the PR description. GitHub, GitLab and Bitbucket
@@ -53,6 +53,24 @@ export function upsertIntentBlock(body: string | null | undefined, intent: PrInt
   }
   const text = current.trimEnd();
   return text === "" ? `${block}\n` : `${text}\n\n${block}\n`;
+}
+
+/**
+ * Copies the review groups of a PR description's intent block into a map. A damaged block is
+ * reported as a warning instead of failing the map; groups written for an older head commit
+ * are kept but flagged with `intentStale`.
+ */
+export function applyIntent(map: PrMap, body: string | null | undefined): { map: PrMap; warning?: string } {
+  let intent: PrIntent | undefined;
+  try {
+    intent = extractIntentBlock(body);
+  } catch (error) {
+    return { map, warning: `Ignored the pr-atlas intent block: ${(error as Error).message}` };
+  }
+  if (!intent) return { map };
+  const result: PrMap = { ...map, groups: [...intent.groups].sort((a, b) => a.order - b.order) };
+  if (intent.headSha && !map.head.sha.startsWith(intent.headSha)) result.intentStale = true;
+  return { map: result };
 }
 
 /** Validates the shape of an intent read from outside. */
