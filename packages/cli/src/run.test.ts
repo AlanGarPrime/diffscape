@@ -125,7 +125,9 @@ describe("pr-atlas CLI", () => {
     });
     expect(map.intentStale).toBeUndefined();
 
+    // Even with $GITHUB_REPOSITORY set (as in GitHub Actions), the event decides the repository.
     const dry = capture();
+    dry.env = { GITHUB_REPOSITORY: "someone/else" };
     expect(await run(["publish", mapFile, "--event", eventFile, "--dry-run"], dry)).toBe(0);
     expect(dry.stdout).toContain(`Target: acme/app#5 at ${headSha.slice(0, 7)}`);
     expect(dry.stdout).toContain(COMMENT_MARKER);
@@ -156,6 +158,16 @@ describe("pr-atlas CLI", () => {
     noToken.env = {};
     expect(await run(["publish", mapFile, "--event", eventFile], noToken)).toBe(1);
     expect(noToken.stderr).toContain("GITHUB_TOKEN is not set");
+
+    // Without an event: --repository, then $GITHUB_REPOSITORY.
+    const fromEnv = capture();
+    fromEnv.env = { GITHUB_REPOSITORY: "octo/repo" };
+    expect(await run(["publish", mapFile, "--dry-run"], fromEnv)).toBe(0);
+    expect(fromEnv.stdout).toContain("Target: octo/repo#5");
+    const fromFlag = capture();
+    fromFlag.env = { GITHUB_REPOSITORY: "octo/repo" };
+    expect(await run(["publish", mapFile, "--dry-run", "--repository", "flag/wins"], fromFlag)).toBe(0);
+    expect(fromFlag.stdout).toContain("Target: flag/wins#5");
   });
 
   it("refuses files that are not change maps", async () => {

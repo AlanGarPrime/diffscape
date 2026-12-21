@@ -394,21 +394,28 @@ async function readEvent(file: string): Promise<PullRequestContext> {
   return readPullRequestEvent(payload);
 }
 
-/** Repository and PR to publish to: flags, then the Actions environment, then the map itself. */
+/**
+ * Repository and PR to publish to. The repository comes from, in order: --repository, the
+ * event (the PR's own repository), $GITHUB_REPOSITORY, the map's origin remote.
+ */
 function publishTarget(
   map: PrMap,
   values: Values,
   env: Record<string, string | undefined>,
   event: PullRequestContext | undefined,
 ): PublishTarget {
-  const named = typeof values["repository"] === "string" ? values["repository"] : env["GITHUB_REPOSITORY"];
-  let owner = event?.owner ?? map.repo.owner;
-  let repo = event?.repo ?? map.repo.name;
+  let owner: string | undefined;
+  let repo: string | undefined;
+  const named =
+    typeof values["repository"] === "string" ? values["repository"] : event ? undefined : env["GITHUB_REPOSITORY"];
   if (named) {
     const slash = named.lastIndexOf("/");
     if (slash <= 0 || slash === named.length - 1) throw new Error(`--repository must look like owner/name, got "${named}"`);
     owner = named.slice(0, slash);
     repo = named.slice(slash + 1);
+  } else {
+    owner = event?.owner ?? map.repo.owner;
+    repo = event?.repo ?? map.repo.name;
   }
   if (!owner || !repo) throw new Error("Cannot tell the repository: pass --repository owner/name");
   const number = event?.number ?? map.pr?.number;
