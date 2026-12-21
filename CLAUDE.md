@@ -13,8 +13,12 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 
 - Package manager is **pnpm**. Never use npm/npx (owner preference).
 - `pnpm build` = `tsc -b` over the workspace (project references in [tsconfig.json](tsconfig.json)).
-- `pnpm test` = vitest over `packages/**/*.test.ts`. Tests import packages by relative path;
-  a test that imports another workspace package needs `pnpm build` first.
+- `pnpm test` = vitest over `packages/**/*.test.ts`. [vitest.config.ts](vitest.config.ts) aliases
+  `@pr-atlas/core` to its sources, so tests need no build. Most core tests build real git
+  repositories in the temp folder with [GitFixture](packages/core/src/test-utils/git-fixture.ts).
+- `pnpm typecheck` type-checks sources and tests together ([tsconfig.test.json](tsconfig.test.json));
+  run it after `pnpm build` (vitest does not type-check).
+- Try it on the pilot: `node packages/cli/dist/cli.js pr --repo ../web-audio-api-lab-react --base <ref> --head <ref>`.
 - `pnpm changeset` records a version bump for a user-visible change (see "Releases").
 
 ## Layout and conventions
@@ -27,6 +31,12 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 - Test files (`*.test.ts`) sit next to the code and are excluded from `dist`.
 - The CLI uses `node:util` `parseArgs` — keep runtime dependencies minimal; every dependency
   of `pr-atlas` lands in every project that installs it.
+- Analysis imports TypeScript 6 as `typescript6` (npm alias); the build uses TypeScript 7.
+  Never `import ... from "typescript"` in package code: in a user's project that may resolve
+  to their TypeScript 7, which has no compiler API.
+- Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
+  Do not run git commands in parallel where one can fail early — on Windows a still-running
+  sibling keeps the folder locked.
 
 ## Contracts (versioned — never change silently)
 

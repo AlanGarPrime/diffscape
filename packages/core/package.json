@@ -24,5 +24,8 @@
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "typescript6": "npm:typescript@^6.0.3"
   }
 }
