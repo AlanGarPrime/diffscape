@@ -154,6 +154,18 @@ export class Git {
       return undefined;
     }
   }
+
+  /**
+   * Short name of a symbolic ref: the checked-out branch for `HEAD`, the remote's default
+   * branch for `refs/remotes/origin/HEAD`. Undefined for a detached HEAD or a missing ref.
+   */
+  async symbolicRef(ref = "HEAD"): Promise<string | undefined> {
+    try {
+      return (await this.run(["symbolic-ref", "--quiet", "--short", ref])).trim() || undefined;
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 /** Parses `git diff --name-status -z` output. */

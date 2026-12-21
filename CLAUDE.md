@@ -49,11 +49,20 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 - `packages/github` is the only code that talks to a code host. It uses the built-in `fetch`
   (no Octokit). Tests run against [FakeGitHub](packages/github/src/test-utils/fake-github.ts),
   an in-memory API; extend it when publishing uses a new endpoint. Tokens come only from the
-  environment (`GITHUB_TOKEN`), never from flags or files — they would end up in logs.
+  environment (`GITHUB_TOKEN`; `intent` also `GH_TOKEN`, then `gh auth token`), never from
+  flags or files — they would end up in logs.
 - [action.yml](action.yml) is a composite action that builds pr-atlas from its own files and
   runs the CLI; pass inputs to scripts through `env:`, never `${{ }}` inside `run:` (script
   injection). The repo runs it on its own PRs ([.github/workflows/pr-atlas.yml](.github/workflows/pr-atlas.yml)),
   so a PR here is a real test of the action.
+- The repository root is also the Claude Code plugin: [.claude-plugin/](.claude-plugin)
+  (manifest + one-plugin marketplace), [skills/](skills) (one folder per skill, `SKILL.md`),
+  [scripts/pr-atlas.mjs](scripts/pr-atlas.mjs) (the launcher skills run; builds the CLI with
+  pnpm on first use of a plugin version, or uses `$PR_ATLAS_CLI`). Skills reference files as
+  `${CLAUDE_PLUGIN_ROOT}/...` — Claude Code substitutes it in the Markdown, it is not an
+  environment variable. This CLAUDE.md is not loaded for plugin users; put what they need
+  into the skills. Check the manifests with `claude plugin validate .` (the CLAUDE.md warning
+  is expected). Skills never push, create PRs or edit them without the user's go-ahead.
 - pnpm blocks dependencies' install scripts; `allowBuilds` in
   [pnpm-workspace.yaml](pnpm-workspace.yaml) records each decision (esbuild: false — it works
   without its postinstall). A new dependency with a build script fails `pnpm install` until it
@@ -61,12 +70,16 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 
 ## Contracts (versioned — never change silently)
 
-All three are read by code we do not control at runtime (CI of other repos, the browser
+All four are read by code we do not control at runtime (CI of other repos, the browser
 extension, embedded components, other people's skills):
 
 1. **PR map JSON** (`PrMap`, `schema: 1`) — [packages/core/src/schema.ts](packages/core/src/schema.ts).
 2. **Intent block** in the PR description — [packages/core/src/intent-block.ts](packages/core/src/intent-block.ts).
-3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts).
+3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts). Skills of
+   the plugin call them, and so may other people's skills: `pr --brief`'s text is for agents
+   and may change, but the commands and flags may not.
+4. **Skill names and arguments** (`/pr-atlas:pr [pr-number] [--base] [--block]`) — other
+   skills call them.
 
 The viewer's input (`ViewData` in [model.ts](packages/render/src/model.ts)) and
 `mountChangeMap` become a contract too once the extension and the React component use them.
@@ -80,8 +93,10 @@ Versioning with changesets: each user-visible change gets a `.changeset/*.md` fi
 (`pnpm changeset`). All packages share one version (`linked` in
 [.changeset/config.json](.changeset/config.json)), and the GitHub Action is released with it:
 
-1. Branch `release/vX.Y.Z` from main, run `pnpm changeset version` (bumps versions, writes
-   the CHANGELOG.md files, removes the consumed changesets), build, test, open a PR.
+1. Branch `release/vX.Y.Z` from main, run `pnpm release:version` (`changeset version` bumps
+   versions, writes the CHANGELOG.md files and removes the consumed changesets; then the
+   plugin's `plugin.json` gets the same version, which is what makes Claude Code offer the
+   update), build, test, open a PR.
 2. After the owner merges it: tag the merge commit `vX.Y.Z` and move the major tag `vX` to it
    (`git tag -f vX <sha>`, `git push origin vX.Y.Z`, `git push -f origin vX`). Projects use
    `AlanGarPrime/pr-atlas@vX`, so moving `vX` is the moment a release reaches them — never

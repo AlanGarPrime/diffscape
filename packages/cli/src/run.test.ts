@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { upsertIntentBlock } from "@pr-atlas/core";
+import { extractIntentBlock, upsertIntentBlock } from "@pr-atlas/core";
 import { COMMENT_MARKER } from "@pr-atlas/github";
 import { afterEach, describe, expect, it } from "vitest";
 import { GitFixture } from "../../core/src/test-utils/git-fixture.js";
@@ -32,7 +32,8 @@ describe("pr-atlas CLI", () => {
     const io = capture();
     expect(await run([], io)).toBe(0);
     expect(io.stdout).toContain("Usage: pr-atlas <command>");
-    expect(io.stdout).toMatch(/intent .*stage 4, not implemented yet/);
+    expect(io.stdout).toMatch(/init .*stage 4, not implemented yet/);
+    expect(io.stdout).not.toMatch(/intent .*not implemented/);
     expect(io.stdout).not.toMatch(/render .*not implemented/);
 
     const version = capture();
@@ -197,7 +198,135 @@ describe("pr-atlas CLI", () => {
     expect(badNumber.stderr).toContain("--pr must be a positive integer");
 
     const later = capture();
-    expect(await run(["intent"], later)).toBe(2);
+    expect(await run(["init"], later)).toBe(2);
     expect(later.stderr).toContain("stage 4");
+
+    const noAction = capture();
+    expect(await run(["intent"], noAction)).toBe(1);
+    expect(noAction.stderr).toContain("expects an action: check, block, write or read");
+  });
+
+  it("checks review groups and turns them into a block, a description or a new-PR link", async () => {
+    const { dir, headSha, intentFile } = intentFixture();
+
+    const check = capture();
+    expect(await run(["intent", "check", intentFile, "--repo", dir], check)).toBe(0);
+    expect(check.stdout).toMatch(/^OK: 1 group covers 1 of 2 changed files \(origin\/HEAD @ \w{7} -> HEAD @ \w{7}\)\n$/);
+    expect(check.stderr).toBe("pr-atlas: warning: 1 changed file is in no group: src/c.ts\n");
+
+    const badFile = join(dir, "bad-intent.json");
+    writeFileSync(badFile, JSON.stringify({ groups: [{ id: "x", title: "X", files: ["nope.ts"], order: 1 }] }));
+    const bad = capture();
+    expect(await run(["intent", "check", badFile, "--repo", dir], bad)).toBe(1);
+    expect(bad.stderr).toContain(`pr-atlas: error: Group "x": not part of this pull request's map: nope.ts`);
+
+    const block = capture();
+    block.stdin = async () => readFileSync(intentFile, "utf8");
+    expect(await run(["intent", "block", "-", "--repo", dir], block)).toBe(0);
+    expect(extractIntentBlock(block.stdout)).toEqual({
+      schema: 1,
+      headSha,
+      summary: "Changes b.",
+      groups: [{ id: "b", title: "The value of b", files: ["src/b.ts"], order: 1 }],
+    });
+
+    const bodyFile = join(dir, "body.md");
+    writeFileSync(bodyFile, "Changes b and adds c.\n");
+    const described = capture();
+    expect(await run(["intent", "block", intentFile, "--repo", dir, "--body-file", bodyFile], described)).toBe(0);
+    expect(described.stdout.startsWith("Changes b and adds c.\n\n<!-- pr-atlas:intent\n")).toBe(true);
+
+    const unpushed = capture();
+    expect(await run(["intent", "block", intentFile, "--repo", dir, "--compare-url"], unpushed)).toBe(0);
+    expect(unpushed.stderr).toContain("push the branch first (git push -u origin feature)");
+    const url = new URL(unpushed.stdout.trim());
+    expect(`${url.origin}${url.pathname}`).toBe("https://github.com/acme/app/compare/main...feature");
+    expect(url.searchParams.get("body")).toMatch(/^<!-- pr-atlas:intent\n\{"schema":1,"headSha":"\w{40}","summary":/);
+    expect(extractIntentBlock(url.searchParams.get("body"))?.groups[0]?.id).toBe("b");
+
+    // GitHub fails on links much over 6500 characters: refuse instead of printing one.
+    const longFile = join(dir, "long-intent.json");
+    writeFileSync(longFile, JSON.stringify({ groups: [{ id: "b", title: "B", rationale: "x".repeat(6500), files: ["src/b.ts"], order: 1 }] }));
+    const long = capture();
+    expect(await run(["intent", "block", longFile, "--repo", dir, "--compare-url"], long)).toBe(1);
+    expect(long.stdout).toBe("");
+    expect(long.stderr).toMatch(/the link would be \d+ characters, and GitHub fails on links much over 6500/);
+
+    fixture!.git("update-ref", "refs/remotes/origin/feature", "feature");
+    const pushed = capture();
+    expect(await run(["intent", "block", intentFile, "--repo", dir, "--compare-url"], pushed)).toBe(0);
+    expect(pushed.stderr).not.toContain("push the branch first");
+
+    const brief = capture();
+    expect(await run(["pr", "--repo", dir, "--brief", "--intent", intentFile], brief)).toBe(0);
+    expect(brief.stdout).toContain("# pr-atlas brief\n");
+    expect(brief.stdout).toContain("M src/b.ts +1 -1\n    export modified: variable b\n");
+    expect(brief.stdout).toContain("1. [b] The value of b: src/b.ts\n");
+    expect(brief.stderr).toContain("1 changed file is in no group: src/c.ts");
+  });
+
+  it("writes the block into the pull request of the branch and reads it back", async () => {
+    const { dir, headSha, intentFile } = intentFixture();
+    const github = new FakeGitHub();
+    github.pulls.set(12, { title: "Change b", body: "Changes b.", headSha, headRef: "feature", baseRef: "main" });
+
+    const noToken = capture();
+    noToken.env = {};
+    expect(await run(["intent", "write", intentFile, "--repo", dir], noToken)).toBe(1);
+    expect(noToken.stderr).toContain("needs a GitHub token");
+
+    const write = capture();
+    write.env = { GH_TOKEN: "env-token" };
+    write.fetch = github.fetch;
+    expect(await run(["intent", "write", intentFile, "--repo", dir], write)).toBe(0);
+    expect(write.stderr).toContain('pull request #12 "Change b" (main <- feature) https://github.example/acme/app/pull/12');
+    expect(write.stderr).toContain("wrote the intent block into https://github.example/acme/app/pull/12");
+    expect(write.stdout).toBe("https://github.example/acme/app/pull/12\n");
+    const body = github.pulls.get(12)!.body!;
+    expect(body.startsWith("Changes b.\n\n<!-- pr-atlas:intent")).toBe(true);
+    expect(extractIntentBlock(body)).toMatchObject({ headSha, groups: [{ id: "b" }] });
+
+    // The signed-in GitHub CLI is the last resort; a PR at another commit gets a warning.
+    github.pulls.get(12)!.headSha = "f".repeat(40);
+    const viaGh = capture();
+    viaGh.env = {};
+    viaGh.ghToken = () => "gh-token";
+    viaGh.fetch = github.fetch;
+    expect(await run(["intent", "write", intentFile, "--repo", dir, "--pr", "12"], viaGh)).toBe(0);
+    expect(viaGh.stderr).toContain("the intent block is already up to date");
+    expect(viaGh.stderr).toContain("the pull request is at fffffff");
+    expect(github.authorizations.at(-1)).toBe("Bearer gh-token");
+
+    const read = capture();
+    read.env = {};
+    read.fetch = github.fetch;
+    expect(await run(["intent", "read", "--repo", dir], read)).toBe(0);
+    expect(JSON.parse(read.stdout)).toMatchObject({ schema: 1, groups: [{ id: "b", order: 1 }] });
+
+    fixture!.branch("other");
+    const none = capture();
+    none.env = {};
+    none.fetch = github.fetch;
+    expect(await run(["intent", "read", "--repo", dir], none)).toBe(0);
+    expect(none.stdout).toBe("");
+    expect(none.stderr).toBe("pr-atlas: no open pull request for branch other in acme/app\n");
   });
 });
+
+/** A repository with a GitHub origin, a `feature` branch that changes b and adds c, and an intent for b. */
+function intentFixture(): { dir: string; headSha: string; intentFile: string } {
+  fixture = new GitFixture();
+  fixture.write({ "src/a.ts": 'import { b } from "./b";\nexport const a = b;\n', "src/b.ts": "export const b = 1;\n" }).commit();
+  fixture.branch("feature").write({ "src/b.ts": "export const b = 2;\n", "src/c.ts": "export const c = 3;\n" }).commit();
+  const headSha = fixture.git("rev-parse", "HEAD").trim();
+  fixture.git("remote", "add", "origin", "git@github.com:acme/app.git");
+  fixture.git("update-ref", "refs/remotes/origin/main", "main");
+  fixture.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  // Outside the commits the map reads, so it does not count as a change.
+  const intentFile = join(fixture.dir, "intent.json");
+  writeFileSync(
+    intentFile,
+    JSON.stringify({ summary: "Changes b.", groups: [{ id: "b", title: "The value of b", files: ["src/b.ts"], order: 1 }] }),
+  );
+  return { dir: fixture.dir, headSha, intentFile };
+}

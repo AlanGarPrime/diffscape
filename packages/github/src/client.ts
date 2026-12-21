@@ -9,7 +9,8 @@ export class GitHubError extends Error {
 }
 
 export interface GitHubClientOptions {
-  token: string;
+  /** Without a token only public repositories can be read. */
+  token?: string;
   /** REST API root; $GITHUB_API_URL on GitHub Enterprise. Default https://api.github.com. */
   apiUrl?: string;
   /** For tests. */
@@ -43,9 +44,9 @@ export class GitHubClient {
   ): Promise<GitHubResponse<T>> {
     const headers: Record<string, string> = {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${this.options.token}`,
       "User-Agent": "pr-atlas",
     };
+    if (this.options.token) headers["Authorization"] = `Bearer ${this.options.token}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const response = await this.fetchImpl(`${this.apiUrl}${path}`, {
       method,
@@ -73,7 +74,10 @@ export class GitHubClient {
 function hint(status: number): string {
   if (status === 401) return " (the token is missing or invalid)";
   if (status === 403 || status === 404) {
-    return " (check the workflow permissions: contents, pull-requests and checks need `write`; pull requests from forks get a read-only token)";
+    return (
+      " (the token lacks access: in a workflow, contents, pull-requests and checks need `write`, and pull requests" +
+      " from forks get a read-only token; a personal token needs read and write access to pull requests)"
+    );
   }
   return "";
 }

@@ -8,6 +8,10 @@ export class FakeGitHub {
   readonly files = new Map<string, { sha: string; content: string }>();
   readonly comments: { id: number; body: string }[] = [];
   readonly checkRuns: { id: number; headSha: string; name: string; payload: Record<string, unknown> }[] = [];
+  /** Pull requests by number; GET and PATCH /pulls/:number. */
+  readonly pulls = new Map<number, { title: string; body: string | null; headSha: string; headRef: string; baseRef: string }>();
+  /** Authorization headers seen, for checking that a token was (or was not) sent. */
+  readonly authorizations: (string | null)[] = [];
   /** Status to answer for a "METHOD /path" (without query); for simulating failures. */
   readonly failures = new Map<string, number>();
   private nextId = 1;
@@ -18,11 +22,25 @@ export class FakeGitHub {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     const path = url.pathname;
     this.calls.push(`${method} ${path}${url.search}`);
+    this.authorizations.push(new Headers(init?.headers).get("authorization"));
 
     const failure = this.failures.get(`${method} ${path}`);
     if (failure) return json(failure, { message: "simulated failure" });
 
     let match: RegExpExecArray | null;
+    if ((match = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(path)) && method === "GET") {
+      const [owner, repo] = [match[1]!, match[2]!];
+      const head = url.searchParams.get("head") ?? "";
+      const found = [...this.pulls.entries()].filter(([, pull]) => `${owner}:${pull.headRef}` === head);
+      return json(200, found.map(([number]) => this.pullJson(owner, repo, number)));
+    }
+    if ((match = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(path))) {
+      const number = Number(match[3]);
+      const pull = this.pulls.get(number);
+      if (!pull) return json(404, { message: "Not Found" });
+      if (method === "PATCH" && typeof body["body"] === "string") pull.body = body["body"];
+      return json(200, this.pullJson(match[1]!, match[2]!, number));
+    }
     if ((match = /^\/repos\/[^/]+\/[^/]+\/git\/ref\/heads\/(.+)$/.exec(path)) && method === "GET") {
       return this.branches.has(decodeURIComponent(match[1]!)) ? json(200, { object: { sha: "head" } }) : json(404, {});
     }
@@ -79,6 +97,19 @@ export class FakeGitHub {
     }
     return json(404, { message: `fake GitHub: no route for ${method} ${path}` });
   };
+
+  private pullJson(owner: string, repo: string, number: number): Record<string, unknown> {
+    const pull = this.pulls.get(number)!;
+    return {
+      number,
+      title: pull.title,
+      body: pull.body,
+      html_url: `https://github.example/${owner}/${repo}/pull/${number}`,
+      state: "open",
+      head: { sha: pull.headSha, ref: pull.headRef },
+      base: { ref: pull.baseRef },
+    };
+  }
 }
 
 function json(status: number, data: unknown): Response {

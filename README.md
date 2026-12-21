@@ -7,10 +7,10 @@ of the file structure that shows only the affected paths, the dependency links b
 them, which exported symbols changed, which unchanged files are indirectly affected, and
 a suggested review order grouped by intent.
 
-> **Status: pre-alpha (stage 3).** For TypeScript/JavaScript projects on GitHub: a GitHub
+> **Status: pre-alpha (stage 4).** For TypeScript/JavaScript projects on GitHub: a GitHub
 > Action maps every pull request — a comment with a preview, a Checks summary and an
-> interactive HTML map. The Claude Code skills come next. See [docs/design.md](docs/design.md)
-> for the design and the roadmap.
+> interactive HTML map — and a Claude Code skill adds the review order. See
+> [docs/design.md](docs/design.md) for the design and the roadmap.
 
 ## Add it to a GitHub repository
 
@@ -32,6 +32,31 @@ The template uses `AlanGarPrime/pr-atlas@v0`, which follows the latest 0.x relea
 version such as `@v0.1.0` to change only when you decide to; changes are listed in each
 package's `CHANGELOG.md`.
 
+## Add the review order with Claude Code
+
+The map says *what* changed and what depends on it. The `pr-atlas:pr` skill adds *why* and
+*in which order*: Claude reads the PR, splits it into review groups (for example "1. Engine
+API, 2. Panels that use it, 3. Lockfile"), and puts them into the PR description as a hidden
+block. The workflow above then shows the groups on the map and the review order in its comment.
+
+Install the plugin once (Claude Code 2.1.275 or later; needs Node.js 24+ and pnpm, which
+build the CLI on first use):
+
+```text
+/plugin install pr-atlas --marketplace AlanGarPrime/pr-atlas
+```
+
+Then, on the branch of a pull request (or before opening one):
+
+```text
+/pr-atlas:pr
+```
+
+It writes the block into the PR description when a token is available (`GITHUB_TOKEN`,
+`GH_TOKEN` or a signed-in GitHub CLI). Without one it gives you the block to paste, or a link
+that opens a new pull request with the description filled in. A skill that creates pull
+requests can call `/pr-atlas:pr --block` and put the block into the description itself.
+
 ## Run it locally
 
 ```sh
@@ -40,14 +65,19 @@ node /path/to/pr-atlas/packages/cli/dist/cli.js pr --base main --head my-branch 
 
 # a Mermaid preview for a PR comment, from an existing map
 node /path/to/pr-atlas/packages/cli/dist/cli.js render map.json --out map.html --mermaid preview.md
+
+# review groups: check them against the PR, then print the block for its description
+node /path/to/pr-atlas/packages/cli/dist/cli.js intent check intent.json --base origin/main
+node /path/to/pr-atlas/packages/cli/dist/cli.js intent block intent.json --base origin/main
 ```
 
-## How it will fit together
+## How it fits together
 
 - **CLI** (`pr-atlas`) builds the dependency graph and the change map deterministically —
   no AI involved in what links to what.
 - **Claude Code plugin** with skills that call the CLI and add the semantic layer
-  (groups of changes, review order) to the pull request description.
+  (groups of changes, review order) to the pull request description. This repository is the
+  plugin and its marketplace.
 - **GitHub Action** that builds the map for every PR, stores it, and posts a comment with a
   preview and a link to the interactive map.
 - **Viewers** built on one renderer: a single-file HTML map, a Chrome/Edge extension and a
@@ -69,6 +99,7 @@ pnpm test    # vitest
 | `@pr-atlas/render` | [packages/render](packages/render) | HTML page, browser viewer, Mermaid preview, summary |
 | `@pr-atlas/github` | [packages/github](packages/github) | Pull request events, publishing to GitHub |
 | `pr-atlas` | [packages/cli](packages/cli) | Command-line interface |
+| Claude Code plugin | [.claude-plugin](.claude-plugin), [skills](skills), [scripts/pr-atlas.mjs](scripts/pr-atlas.mjs) | Skills and the launcher they run |
 
 ## License
 

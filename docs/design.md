@@ -90,7 +90,8 @@ head commit:
   `dynamic-import`) and imported names. Kept when at least one end changed, or along a chain
   of impact. `change: "added" | "removed"` marks a dependency the PR introduced or dropped in
   a file that existed before — the "this UI file now imports billing" signal reviewers need.
-- `groups[]` — review groups from the intent block, empty when the PR has none.
+- `groups[]` — review groups from the intent block, empty when the PR has none; `summary` —
+  the block's few sentences on what the PR does (optional, added in stage 4).
 
 ### 2. Intent block in the PR description
 
@@ -140,22 +141,41 @@ the contents API, retrying when another run moved the branch in between.
 | `pr-atlas render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
 | `pr-atlas pr --event <file>` | Same, from a GitHub `pull_request` event: base/head SHAs, PR number and title, review groups from the description | 3 ✅ |
 | `pr-atlas publish <map.json>` | Data branch, check run, PR comment (`--map-url`, `--no-data`, `--no-check`, `--no-comment`, `--dry-run`); token from `GITHUB_TOKEN` only | 3 ✅ |
-| `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
+| `pr-atlas pr --brief` / `--intent <file>` | Compact text for agents instead of JSON / review groups from an intent file (local preview) | 4 ✅ |
+| `pr-atlas intent check/block/write/read` | Check review groups against the PR; print the block (or a description with it, or a link that opens a new PR prefilled); write it into the PR description; read a PR's intent | 4 ✅ |
 | `pr-atlas init` | Create `.pr-atlas/` and the CI workflow in a project | 4 |
 
 Runs via `pnpm dlx pr-atlas …` or as a dev dependency. Minimal runtime dependencies.
 
 ### Skills (Claude Code plugin)
 
+- **`pr-atlas:pr`** ✅ ([skills/pr/SKILL.md](../skills/pr/SKILL.md)) — before or after a PR is
+  opened: gets the facts from `pr-atlas pr --brief`, reads the diff, groups the changes by
+  intent, chooses a review order, checks the groups with `pr-atlas intent check` and delivers
+  the block. Designed to be called from other skills that prepare PRs: with `--block` it
+  returns the block instead of writing it, so a calling skill can put it into the PR body it
+  creates.
 - **`pr-atlas:init`** — once per project: runs `pr-atlas init`, reads the code, writes module
   descriptions, adds the workflow.
 - **`pr-atlas:describe`** — refreshes module descriptions when the structure changed.
-- **`pr-atlas:pr`** — before or after a PR is opened: runs `pr-atlas pr`, groups the changes by
-  intent, chooses a review order and writes the intent block. Designed to be called from other
-  skills that prepare PRs; it can also return the block instead of writing it, so a calling
-  skill can include it in the PR body it creates.
 
 There is no CI skill: CI has no agent. CI is a GitHub Action calling the same CLI.
+
+**Packaging.** The repository root is both the plugin (`.claude-plugin/plugin.json`,
+`skills/`) and a one-plugin marketplace (`.claude-plugin/marketplace.json`, source `./`), so
+`/plugin marketplace add AlanGarPrime/pr-atlas` is all a team needs. Claude Code copies the
+plugin, which is the whole repository, into its plugin cache, one folder per version. Skills
+run the CLI through [scripts/pr-atlas.mjs](../scripts/pr-atlas.mjs), which, like the Action,
+builds pr-atlas with pnpm on first use of a version and reuses the build afterwards
+(`$PR_ATLAS_CLI` points it at a local build instead). Once the CLI is on npm, the launcher can
+run the published package. `plugin.json`'s `version` follows the packages' version
+(`pnpm release:version` syncs it): Claude Code updates a plugin when that version changes.
+
+**Delivering the block without a token.** The owner has neither the GitHub CLI nor a token on
+the machine, so `intent write` is one of three ways: `intent block` prints the block to paste
+into an existing PR's description, and `intent block --compare-url` prints a link to GitHub's
+"Open a pull request" page with the description (and block) filled in. Either way CI picks the
+block up (`opened` or `edited`).
 
 ### GitHub Action
 
@@ -251,7 +271,7 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | `@pr-atlas/render` — HTML page, browser viewer, Mermaid | stage 2 |
 | `@pr-atlas/github` — events, REST client, publishing | stage 3 |
 | `action.yml` — composite GitHub Action | stage 3 |
-| `plugin/` — Claude Code plugin | planned, stage 4 |
+| Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/pr-atlas.mjs`) | stage 4: `pr-atlas:pr` |
 | `extension/` — Chrome/Edge | planned, stage 5 |
 | `@pr-atlas/react` | planned, stage 6 |
 
@@ -264,7 +284,8 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
 | 3 ✅ | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (verified on the pilot's PR #2) |
-| 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
+| 4a | Plugin with the `pr-atlas:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order |
+| 4b | `init`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
 | 7 | Python, C#, Go | Maps for projects in those languages |
@@ -276,8 +297,9 @@ Stages 0–4 make the first usable version.
 - npm org `@pr-atlas` must be created by the owner before the first publish.
 - Links in the viewer assume github.com / gitlab.com / bitbucket.org; self-hosted instances
   get no links yet (the map would need the host).
-- `gh` CLI is not installed on the owner's machine; stage 4 needs it (or a token) to edit PR
-  descriptions.
+- `gh` CLI is not installed on the owner's machine: `intent write` needs it or a token
+  (`GITHUB_TOKEN`/`GH_TOKEN`); without either the skill hands over the block or a prefilled
+  new-PR link.
 - How the React project-management system authenticates to GitHub (stage 6).
 
 ## Prior art

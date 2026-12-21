@@ -97,7 +97,7 @@ describe("publishMap", () => {
     expect(report.comment).toBeDefined();
     expect(report.check).toBeUndefined();
     expect(report.errors).toHaveLength(1);
-    expect(report.errors[0]).toMatch(/^check run: POST \/repos\/acme\/app\/check-runs failed with 403: simulated failure \(check the workflow permissions/);
+    expect(report.errors[0]).toMatch(/^check run: POST \/repos\/acme\/app\/check-runs failed with 403: simulated failure \(the token lacks access: in a workflow, contents, pull-requests and checks need `write`/);
   });
 
   it("sends the token and no secrets in URLs", async () => {
