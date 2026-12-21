@@ -12,12 +12,13 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # All three run on Node 24 (Node 20 actions are deprecated on GitHub runners).
+      - uses: actions/checkout@v7
 
-      # pnpm version comes from "packageManager" in package.json
-      - uses: pnpm/action-setup@v4
+      # pnpm version comes from "packageManager" in package.json (v6 requires pnpm 11+).
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
