@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   IntentBlockError,
   applyIntent,
+  countIntentBlocks,
   encodeIntentBlock,
   extractIntentBlock,
   upsertIntentBlock,
@@ -54,6 +55,27 @@ describe("intent block", () => {
     expect(second.startsWith("Intro\n\n")).toBe(true);
     expect(second.endsWith("Footer")).toBe(true);
     expect(extractIntentBlock(second)?.summary).toBe("Second run $& $1");
+  });
+
+  it("takes the last of several blocks and writes back only one", () => {
+    const old: PrIntent = { ...intent, summary: "Old" };
+    const pasted = `Intro\n\n${encodeIntentBlock(old)}\n\nMiddle\n\n${encodeIntentBlock(intent)}\n`;
+    expect(countIntentBlocks(pasted)).toBe(2);
+    expect(extractIntentBlock(pasted)?.summary).toBe("Reworks token refresh.");
+
+    const rewritten = upsertIntentBlock(pasted, { ...intent, summary: "Third" });
+    expect(countIntentBlocks(rewritten)).toBe(1);
+    expect(rewritten.startsWith("Intro\n\n")).toBe(true);
+    expect(rewritten).toContain("Middle");
+    expect(extractIntentBlock(rewritten)?.summary).toBe("Third");
+    // The pattern is global: reading twice must not depend on an earlier match.
+    expect(extractIntentBlock(rewritten)?.summary).toBe("Third");
+  });
+
+  it("writes the JSON on one line when asked", () => {
+    const block = encodeIntentBlock(intent, { compact: true });
+    expect(block.split("\n")).toHaveLength(3);
+    expect(extractIntentBlock(block)).toEqual(intent);
   });
 
   it("reads descriptions saved with Windows line endings", () => {

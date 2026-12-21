@@ -106,7 +106,9 @@ does not render:
 
 Implemented in [packages/core/src/intent-block.ts](../packages/core/src/intent-block.ts).
 `--` inside the JSON is escaped so the comment can never be closed early. `headSha` lets CI
-mark the groups as possibly stale when more commits were pushed after the skill ran.
+mark the groups as possibly stale when more commits were pushed after the skill ran. When a
+description holds several blocks (a new one pasted below an old one), the last one counts,
+and writing the block again leaves only one.
 
 ### 3. Module descriptions (`.pr-atlas/` in the project repo)
 
@@ -172,10 +174,12 @@ run the published package. `plugin.json`'s `version` follows the packages' versi
 (`pnpm release:version` syncs it): Claude Code updates a plugin when that version changes.
 
 **Delivering the block without a token.** The owner has neither the GitHub CLI nor a token on
-the machine, so `intent write` is one of three ways: `intent block` prints the block to paste
-into an existing PR's description, and `intent block --compare-url` prints a link to GitHub's
-"Open a pull request" page with the description (and block) filled in. Either way CI picks the
-block up (`opened` or `edited`).
+the machine, so `intent write` is one of three ways: `intent block --pr <n>` prints an existing
+PR's whole description with the block put in, to paste over it (reading a public repository
+needs no token), and `intent block --compare-url` prints a link to GitHub's "Open a pull
+request" page with the description (and block) filled in. Either way CI picks the block up
+(`opened` or `edited`). GitHub fails on such links above about 6850 characters (measured), so
+the CLI refuses links over 6500 and writes the block's JSON on one line in them.
 
 ### GitHub Action
 

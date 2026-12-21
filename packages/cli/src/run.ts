@@ -13,6 +13,7 @@ import {
   buildPrMap,
   buildProjectIndex,
   checkIntent,
+  countIntentBlocks,
   encodeIntentBlock,
   extractIntentBlock,
   parseIntent,
@@ -323,7 +324,7 @@ const COMMANDS: Command[] = [
     summary: "Check review groups and put them into a PR description (the intent block)",
     usage: [
       "pr-atlas intent check <intent.json | -> [options]   Check the groups against the PR's changes",
-      "pr-atlas intent block <intent.json | -> [options]   Print the block for a PR description",
+      "pr-atlas intent block <intent.json | -> [options]   Print the block (or a whole description) to paste",
       "pr-atlas intent write <intent.json | -> [--pr <n>]  Put the block into the PR description on GitHub",
       "pr-atlas intent read [--pr <n>]                     Find the PR and print its intent as JSON",
       "",
@@ -334,7 +335,9 @@ const COMMANDS: Command[] = [
       "  --base <ref>           Target branch (default: the PR's for write, else origin/HEAD, origin/main, main)",
       "  --head <ref>           Branch or commit with the changes (default: HEAD)",
       "  --repo <path>          Repository directory (default: current directory)",
-      "  --pr <number>          Pull request (write, read; default: the open PR of the checked-out branch)",
+      "  --pr <number>          Pull request (write, read; default: the open PR of the checked-out branch).",
+      "                         block --pr: print the PR's whole description with the block put in,",
+      "                         to paste over it (no token needed for public repositories)",
       "  --repository <o/name>  GitHub repository (default: the origin remote)",
       "  --body-file <file>     block: print this PR description with the block put in",
       "  --compare-url          block: print a link that opens a new pull request with the",
@@ -370,6 +373,8 @@ const COMMANDS: Command[] = [
           io.err("pr-atlas: it has no intent block yet\n");
           return 0;
         }
+        const blocks = countIntentBlocks(found.pull.body);
+        if (blocks > 1) io.err(`pr-atlas: warning: the description holds ${blocks} intent blocks; the last one counts\n`);
         await emit(json(intent, values), values, io);
         return 0;
       }
@@ -377,16 +382,21 @@ const COMMANDS: Command[] = [
         throw new Error("expects an action: check, block, write or read");
       }
       if (input === undefined || extra.length > 0) throw new Error(`${action} expects one intent file (or - for stdin)`);
+      if (action === "block" && typeof values["pr"] === "string") {
+        if (values["compare-url"]) throw new Error("--pr and --compare-url do not go together: --compare-url is for a pull request that does not exist yet");
+        if (typeof values["body-file"] === "string") throw new Error("--pr and --body-file do not go together: --pr takes the description from the pull request");
+      }
       const intent = await readIntentFile(input, io);
 
       let base = typeof values["base"] === "string" ? values["base"] : undefined;
       let target: { client: GitHubClient; found: FoundPull } | undefined;
-      if (action === "write") {
+      if (action === "write" || (action === "block" && typeof values["pr"] === "string")) {
+        // write needs a token; block --pr only reads, which works without one for public repositories.
         const secret = token();
-        if (!secret) {
+        if (action === "write" && !secret) {
           throw new Error(
             "needs a GitHub token: set GITHUB_TOKEN or GH_TOKEN, or sign in with the GitHub CLI (gh auth login). " +
-              "Without one, print the block with `pr-atlas intent block` and paste it into the description.",
+              "Without one, `pr-atlas intent block --pr <n>` prints the description with the block put in, to paste.",
           );
         }
         const client = githubClient(env, io, secret);
@@ -423,11 +433,16 @@ const COMMANDS: Command[] = [
       if (action === "block") {
         // In a link every indentation space costs three characters, so the JSON goes on one line.
         const compact = values["compare-url"] === true;
+        const description =
+          typeof values["body-file"] === "string" ? await readFile(resolve(values["body-file"]), "utf8") : target?.found.pull.body;
         const body =
-          typeof values["body-file"] === "string"
-            ? upsertIntentBlock(await readFile(resolve(values["body-file"]), "utf8"), check.intent, { compact })
+          description !== undefined
+            ? upsertIntentBlock(description, check.intent, { compact })
             : `${encodeIntentBlock(check.intent, { compact })}\n`;
         if (!values["compare-url"]) {
+          if (target) {
+            io.err(`pr-atlas: this is the whole new description of ${target.found.pull.url}: replace the current one with it\n`);
+          }
           await emit(body, values, io);
           return 0;
         }
@@ -449,7 +464,7 @@ const COMMANDS: Command[] = [
         return 0;
       }
 
-      if (!target) throw new Error("unreachable: write without a pull request");
+      if (!target) throw new Error("write needs a pull request");
       const result = await writeIntent(target.client, target.found.ref, check.intent);
       if (result.pull.headSha !== map.head.sha) {
         io.err(

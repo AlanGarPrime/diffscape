@@ -1,6 +1,6 @@
 {
   "name": "pr-atlas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Change maps for reviewing large, AI-written pull requests: groups a PR's changes by intent and writes a review order that the pr-atlas map and PR comment show.",
   "author": {
     "name": "Alexander Garkavenko",

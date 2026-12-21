@@ -40,9 +40,9 @@ with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 ## 2. Facts
 
 `pr-atlas pr --base <base> --brief` prints the changed files with line counts and changed
-exports, dependencies the PR added or removed, impacted files (unchanged files that use
-changed code, and which symbols), and the current groups. If the PR already has a block,
-treat it as a draft: keep ids, order and wording that are still right.
+exports, dependencies the PR added or removed, and impacted files (unchanged files that use
+changed code, and which symbols). If `intent read` printed a block, treat it as a draft:
+keep ids, order and wording that are still right.
 
 ## 3. Read the changes
 
@@ -122,9 +122,13 @@ user's OK first.
    replaces an earlier block and keeps the rest of the description. GitHub then sends an
    `edited` event, and the workflow rebuilds the map with the groups.
 3. **The PR exists, no token** (`intent write` says it needs one): run
-   `pr-atlas intent block <file> --base <base>` and give the user the block in a code block.
-   They paste it at the end of the PR description (Edit, then Update comment). The map
-   refreshes after they save.
+   `pr-atlas intent block <file> --pr <n>`. It prints the PR's whole description with the
+   block put in, an earlier block replaced. Give it to the user in a code block: they open
+   Edit on the description, replace all of its text with it, and save. The map refreshes
+   after that. If the PR cannot be read either (a private repository), run
+   `pr-atlas intent block <file> --base <base>` instead: it prints only the block. Tell the
+   user to replace an existing block, from `<!-- pr-atlas:intent` to `-->`, or to paste it at
+   the end if there is none. With two blocks in a description, the last one counts.
 4. **No PR yet**: the branch must be on GitHub, so ask before `git push -u origin <branch>`.
    Then `pr-atlas intent block <file> --base <base> --compare-url` prints a link to GitHub's
    "Open a pull request" page with the description already filled in; the user adds a title
