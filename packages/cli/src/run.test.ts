@@ -297,11 +297,33 @@ describe("pr-atlas CLI", () => {
     expect(viaGh.stderr).toContain("the pull request is at fffffff");
     expect(github.authorizations.at(-1)).toBe("Bearer gh-token");
 
+    // Without a token: the whole description with the block replaced, to paste over the old one.
+    const pasteFile = join(dir, "paste-intent.json");
+    writeFileSync(pasteFile, JSON.stringify({ summary: "Second run.", groups: [{ id: "b", title: "B again", files: ["src/b.ts"], order: 1 }] }));
+    const paste = capture();
+    paste.env = {};
+    paste.fetch = github.fetch;
+    expect(await run(["intent", "block", pasteFile, "--repo", dir, "--pr", "12"], paste)).toBe(0);
+    expect(paste.stderr).toContain("this is the whole new description of https://github.example/acme/app/pull/12");
+    expect(paste.stdout.startsWith("Changes b.\n\n<!-- pr-atlas:intent\n")).toBe(true);
+    expect(paste.stdout.match(/pr-atlas:intent/g)).toHaveLength(1);
+    expect(extractIntentBlock(paste.stdout)?.summary).toBe("Second run.");
+    expect(github.calls.some((call) => call.startsWith("PATCH") && call.endsWith("/pulls/12"))).toBe(true);
+    const patches = github.calls.filter((call) => call.startsWith("PATCH")).length;
+    expect(patches).toBe(1);
+
+    const both = capture();
+    expect(await run(["intent", "block", pasteFile, "--repo", dir, "--pr", "12", "--compare-url"], both)).toBe(1);
+    expect(both.stderr).toContain("--pr and --compare-url do not go together");
+
+    // A block pasted below the old one: the last one counts, and read says there are two.
+    github.pulls.get(12)!.body = `${body}\n\n${extractBlock(paste.stdout)}\n`;
     const read = capture();
     read.env = {};
     read.fetch = github.fetch;
     expect(await run(["intent", "read", "--repo", dir], read)).toBe(0);
-    expect(JSON.parse(read.stdout)).toMatchObject({ schema: 1, groups: [{ id: "b", order: 1 }] });
+    expect(read.stderr).toContain("the description holds 2 intent blocks; the last one counts");
+    expect(JSON.parse(read.stdout)).toMatchObject({ schema: 1, summary: "Second run.", groups: [{ id: "b", order: 1 }] });
 
     fixture!.branch("other");
     const none = capture();
@@ -312,6 +334,10 @@ describe("pr-atlas CLI", () => {
     expect(none.stderr).toBe("pr-atlas: no open pull request for branch other in acme/app\n");
   });
 });
+
+function extractBlock(text: string): string {
+  return /<!-- pr-atlas:intent[\s\S]*?\n-->/.exec(text)![0];
+}
 
 /** A repository with a GitHub origin, a `feature` branch that changes b and adds c, and an intent for b. */
 function intentFixture(): { dir: string; headSha: string; intentFile: string } {

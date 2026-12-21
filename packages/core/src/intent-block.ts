@@ -10,7 +10,7 @@ import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup } fr
  *     -->
  */
 const MARKER = "pr-atlas:intent";
-const BLOCK_RE = /<!--[ \t]*pr-atlas:intent[ \t]*\r?\n([\s\S]*?)\r?\n-->/;
+const BLOCK_RE = /<!--[ \t]*pr-atlas:intent[ \t]*\r?\n([\s\S]*?)\r?\n-->/g;
 
 export class IntentBlockError extends Error {
   override name = "IntentBlockError";
@@ -31,13 +31,19 @@ export interface IntentBlockOptions {
   compact?: boolean;
 }
 
+/** How many intent blocks a PR description holds; more than one means a block was pasted twice. */
+export function countIntentBlocks(body: string | null | undefined): number {
+  return [...(body ?? "").matchAll(BLOCK_RE)].length;
+}
+
 /**
- * Finds the intent block in a PR description.
- * Returns `undefined` when there is none; throws {@link IntentBlockError} when a block is
+ * Finds the intent block in a PR description. With several blocks (a new one pasted below an
+ * old one), the last one counts.
+ * Returns `undefined` when there is none; throws {@link IntentBlockError} when the block is
  * present but unreadable, so CI can report it instead of silently dropping the groups.
  */
 export function extractIntentBlock(body: string | null | undefined): PrIntent | undefined {
-  const match = BLOCK_RE.exec(body ?? "");
+  const match = [...(body ?? "").matchAll(BLOCK_RE)].at(-1);
   if (!match) return undefined;
   let data: unknown;
   try {
@@ -48,18 +54,23 @@ export function extractIntentBlock(body: string | null | undefined): PrIntent | 
   return parseIntent(data);
 }
 
-/** Inserts the intent block into a PR description, replacing an existing one. */
+/**
+ * Puts the intent block into a PR description: in place of an existing block, or at the end.
+ * Several old blocks are all removed and the new one goes at the end.
+ */
 export function upsertIntentBlock(
   body: string | null | undefined,
   intent: PrIntent,
   options: IntentBlockOptions = {},
 ): string {
   const block = encodeIntentBlock(intent, options);
-  const current = body ?? "";
-  if (BLOCK_RE.test(current)) {
+  let current = body ?? "";
+  const blocks = countIntentBlocks(current);
+  if (blocks === 1) {
     // A replacer function, so `$` sequences in the JSON are not treated as patterns.
     return current.replace(BLOCK_RE, () => block);
   }
+  if (blocks > 1) current = current.replace(BLOCK_RE, "");
   const text = current.trimEnd();
   return text === "" ? `${block}\n` : `${text}\n\n${block}\n`;
 }

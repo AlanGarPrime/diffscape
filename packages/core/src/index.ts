@@ -3,6 +3,7 @@ export {
   IntentBlockError,
   applyIntent,
   applyIntentData,
+  countIntentBlocks,
   encodeIntentBlock,
   extractIntentBlock,
   parseIntent,
