@@ -30,6 +30,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@pr-atlas/core": "workspace:*"
+    "@pr-atlas/core": "workspace:*",
+    "@pr-atlas/render": "workspace:*"
   }
 }

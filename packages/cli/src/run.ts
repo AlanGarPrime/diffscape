@@ -1,17 +1,22 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { text as readStream } from "node:stream/consumers";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { PR_MAP_SCHEMA_VERSION, buildPrMap, buildProjectIndex } from "@pr-atlas/core";
+import { PR_MAP_SCHEMA_VERSION, buildPrMap, buildProjectIndex, type PrMap } from "@pr-atlas/core";
+import { renderHtml, renderMermaidMarkdown } from "@pr-atlas/render";
 
 export interface Io {
   out(text: string): void;
   err(text: string): void;
+  /** Reads standard input (for `render -`). */
+  stdin?(): Promise<string>;
 }
 
 const processIo: Io = {
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
+  stdin: () => readStream(process.stdin),
 };
 
 const require = createRequire(import.meta.url);
@@ -26,14 +31,10 @@ interface Command {
   summary: string;
   usage?: string[];
   options?: Options;
-  run?: (values: Values, io: Io) => Promise<number>;
+  /** Accepts positional arguments (file names). */
+  positionals?: boolean;
+  run?: (values: Values, positionals: string[], io: Io) => Promise<number>;
 }
-
-const outputOptions: Options = {
-  repo: { type: "string" },
-  out: { type: "string" },
-  compact: { type: "boolean" },
-};
 
 const COMMANDS: Command[] = [
   {
@@ -50,17 +51,21 @@ const COMMANDS: Command[] = [
       "  --deps                Also show unchanged files that changed files import",
       "  --repo <path>         Repository directory (default: current directory)",
       "  --out <file>          Write JSON to a file instead of stdout",
+      "  --html <file>         Also write the interactive HTML map",
       "  --compact             Single-line JSON",
     ],
     options: {
-      ...outputOptions,
+      repo: { type: "string" },
+      out: { type: "string" },
+      html: { type: "string" },
+      compact: { type: "boolean" },
       base: { type: "string" },
       head: { type: "string" },
       pr: { type: "string" },
       "impact-depth": { type: "string" },
       deps: { type: "boolean" },
     },
-    run: async (values, io) => {
+    run: async (values, _positionals, io) => {
       const map = await buildPrMap({
         cwd: repoDir(values),
         ...(typeof values["base"] === "string" ? { base: values["base"] } : {}),
@@ -71,7 +76,8 @@ const COMMANDS: Command[] = [
         includeDependencies: values["deps"] === true,
         toolVersion: VERSION,
       });
-      await emit(map, values, io);
+      if (typeof values["html"] === "string") await writeOutput(values["html"], await renderHtml(map), io);
+      await emit(json(map, values), values, io);
       return 0;
     },
   },
@@ -87,17 +93,56 @@ const COMMANDS: Command[] = [
       "  --out <file>    Write JSON to a file instead of stdout",
       "  --compact       Single-line JSON",
     ],
-    options: { ...outputOptions, ref: { type: "string" } },
-    run: async (values, io) => {
+    options: {
+      repo: { type: "string" },
+      out: { type: "string" },
+      compact: { type: "boolean" },
+      ref: { type: "string" },
+    },
+    run: async (values, _positionals, io) => {
       const index = await buildProjectIndex({
         cwd: repoDir(values),
         ...(typeof values["ref"] === "string" ? { ref: values["ref"] } : {}),
       });
-      await emit(index, values, io);
+      await emit(json(index, values), values, io);
       return 0;
     },
   },
-  { name: "render", stage: 2, summary: "Render a change map as single-file HTML and a Mermaid preview" },
+  {
+    name: "render",
+    stage: 2,
+    summary: "Render a change map as single-file HTML and a Mermaid preview",
+    usage: [
+      "pr-atlas render <map.json | -> [options]",
+      "",
+      "  --out <file>       Write the HTML page to a file (default: stdout)",
+      "  --mermaid <file>   Also write a Mermaid preview as a Markdown code block",
+      "  --max-files <n>    Files drawn in the Mermaid preview (default: 30)",
+      "  --title <text>     Page title",
+    ],
+    positionals: true,
+    options: {
+      out: { type: "string" },
+      mermaid: { type: "string" },
+      "max-files": { type: "string" },
+      title: { type: "string" },
+    },
+    run: async (values, positionals, io) => {
+      const [input] = positionals;
+      if (input === undefined || positionals.length > 1) throw new Error("expects one map file (or - for stdin)");
+      const source = input === "-" ? await (io.stdin ?? processIo.stdin!)() : await readFile(resolve(input), "utf8");
+      const map = parseMap(source, input);
+
+      if (typeof values["mermaid"] === "string") {
+        const maxFiles =
+          typeof values["max-files"] === "string" ? positiveInt(values["max-files"], "--max-files") : undefined;
+        await writeOutput(values["mermaid"], renderMermaidMarkdown(map, maxFiles ? { maxFiles } : {}), io);
+      }
+      const html = await renderHtml(map, typeof values["title"] === "string" ? { title: values["title"] } : {});
+      await emit(html, values, io);
+      return 0;
+    },
+  },
   { name: "publish", stage: 3, summary: "Publish a change map: data branch, PR comment, check run" },
   { name: "intent", stage: 4, summary: "Read or write the intent block in a PR description" },
   { name: "init", stage: 4, summary: "Set up .pr-atlas/ and the CI workflow in a project" },
@@ -147,13 +192,14 @@ export async function run(argv: readonly string[], io: Io = processIo): Promise<
   }
 
   let values: Values;
+  let positionals: string[];
   try {
-    values = parseArgs({
+    ({ values, positionals } = parseArgs({
       args: [...rest],
       options: { ...command.options, help: { type: "boolean", short: "h" } },
       strict: true,
-      allowPositionals: false,
-    }).values;
+      allowPositionals: command.positionals === true,
+    }));
   } catch (error) {
     io.err(`${(error as Error).message}\n\n${(command.usage ?? []).join("\n")}\n`);
     return 1;
@@ -164,22 +210,41 @@ export async function run(argv: readonly string[], io: Io = processIo): Promise<
   }
 
   try {
-    return await command.run(values, io);
+    return await command.run(values, positionals, io);
   } catch (error) {
     io.err(`pr-atlas ${command.name}: ${(error as Error).message}\n`);
     return 1;
   }
 }
 
-async function emit(data: unknown, values: Values, io: Io): Promise<void> {
-  const json = `${JSON.stringify(data, null, values["compact"] ? undefined : 2)}\n`;
-  if (typeof values["out"] === "string") {
-    const path = resolve(values["out"]);
-    await writeFile(path, json, "utf8");
-    io.err(`pr-atlas: wrote ${path}\n`);
-  } else {
-    io.out(json);
+function json(data: unknown, values: Values): string {
+  return `${JSON.stringify(data, null, values["compact"] ? undefined : 2)}\n`;
+}
+
+/** Writes to `--out` when given, otherwise to stdout. */
+async function emit(content: string, values: Values, io: Io): Promise<void> {
+  if (typeof values["out"] === "string") await writeOutput(values["out"], content, io);
+  else io.out(content);
+}
+
+async function writeOutput(file: string, content: string, io: Io): Promise<void> {
+  const path = resolve(file);
+  await writeFile(path, content, "utf8");
+  io.err(`pr-atlas: wrote ${path}\n`);
+}
+
+function parseMap(source: string, name: string): PrMap {
+  let data: unknown;
+  try {
+    data = JSON.parse(source);
+  } catch (error) {
+    throw new Error(`${name} is not valid JSON: ${(error as Error).message}`);
   }
+  const map = data as Partial<PrMap> | null;
+  if (map?.schema !== PR_MAP_SCHEMA_VERSION || !Array.isArray(map.files) || !Array.isArray(map.edges)) {
+    throw new Error(`${name} is not a pr-atlas map (schema ${PR_MAP_SCHEMA_VERSION}); create one with "pr-atlas pr"`);
+  }
+  return { ...map, groups: map.groups ?? [] } as PrMap;
 }
 
 function repoDir(values: Values): string {

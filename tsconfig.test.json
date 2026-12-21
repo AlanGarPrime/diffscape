@@ -3,6 +3,7 @@
   // tests). Run after `pnpm build`: packages import each other's built typings.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
     "noEmit": true,
     "composite": false,
     "declaration": false,
