@@ -28,6 +28,10 @@ Copy [templates/github/pr-atlas.yml](templates/github/pr-atlas.yml) to
 Pull requests from forks get a read-only token: the map is built and uploaded, nothing is
 posted.
 
+The template uses `AlanGarPrime/pr-atlas@v0`, which follows the latest 0.x release. Pin a full
+version such as `@v0.1.0` to change only when you decide to; changes are listed in each
+package's `CHANGELOG.md`.
+
 ## Run it locally
 
 ```sh

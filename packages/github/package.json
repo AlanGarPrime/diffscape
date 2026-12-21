@@ -1,6 +1,6 @@
 {
   "name": "@pr-atlas/github",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "GitHub adapter for pr-atlas: pull request events, data branch, PR comment, check run",
   "license": "MIT",
   "type": "module",

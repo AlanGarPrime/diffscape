@@ -24,4 +24,5 @@ jobs:
         with:
           fetch-depth: 0 # the merge base must be in the clone
 
-      - uses: AlanGarPrime/pr-atlas@main
+      # v0 follows the latest 0.x release; pin a full version (e.g. @v0.1.0) for a frozen setup.
+      - uses: AlanGarPrime/pr-atlas@v0
