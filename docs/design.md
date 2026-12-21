@@ -75,6 +75,17 @@ head commit:
   away) or `context` (unchanged, shown because a changed file started or stopped depending on
   it, or with `--deps`). Changed files carry `additions`, `deletions` and `symbols[]` (changed
   exported symbols: name, kind, added/modified/removed).
+- The changes themselves (all optional; left out with `--no-diffs`):
+  - `files[].diff` — the file's hunks as in the PR diff (`binary` for binary files). Capped at
+    400 lines per file and 6000 per map (`--max-diff-lines`), sources first and lockfiles
+    last; `truncated` marks a cut, and the viewer links to the host for the rest.
+  - `symbols[].diff` — for modified symbols, a diff of the **definition** (the declaration
+    plus the private helpers it uses), so a change that only touched a helper is visible.
+    Its line numbers count within the definition, not the file.
+  - `files[].usages` — for any file on the map, the lines where it uses a symbol the PR
+    modified or removed (by local name, through `import * as ns` as `ns.symbol`, in JSX and
+    in types), 20 lines per symbol. For an impacted file this answers "what do I check here".
+    Re-exports bind no names, so usages through barrel files are not followed yet.
 - `edges[]` — `from` imports `to`, with kind (`import`, `type-import`, `re-export`,
   `dynamic-import`) and imported names. Kept when at least one end changed, or along a chain
   of impact. `change: "added" | "removed"` marks a dependency the PR introduced or dropped in
@@ -123,7 +134,7 @@ access rights as the code. The same layout works on GitLab and Bitbucket.
 | Command | Purpose | Stage |
 | --- | --- | --- |
 | `pr-atlas index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
-| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`) | 1 ✅ |
+| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`, `--no-diffs`, `--max-diff-lines`) | 1 ✅ |
 | `pr-atlas render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
 | `pr-atlas publish` | Data branch, PR comment, check run | 3 |
 | `pr-atlas intent read/write` | Read or update the intent block of a PR | 4 |
@@ -161,11 +172,13 @@ comment, write the check-run summary.
     one column on the right, one file per row, folders centred on their children. Dependencies
     are arcs to the right of the file column, from the importing file to the imported one, so
     all their ends sit on one line. A custom layout instead of a graph-layout library (ELK):
-    it matches the approved mockup, is predictable, and keeps the viewer at ~22 KB.
+    it matches the approved mockup, is predictable, and keeps the viewer at ~26 KB.
   - **Viewer** (`viewer/mount.ts`): SVG plus a side panel, mounted in a shadow root so a host
-    page cannot restyle it. Hover lights up a file's dependencies; click shows its status,
-    lines, changed exported symbols, "depends on" / "used by" (new and removed dependencies
-    marked) and links to the diff; folders collapse and expand by click, merging their arcs;
+    page cannot restyle it. Hover lights up a file's dependencies; click opens a resizable
+    panel with the file's status and lines, where it uses changed code, its changed exported
+    symbols (each expandable to its definition diff), the file diff with line numbers,
+    "depends on" / "used by" (new and removed dependencies marked) and links to the host;
+    folders collapse and expand by click, merging their arcs;
     impacted and context files can be hidden; review groups (stage 4) highlight their files.
     Maps over 40 files open with unchanged folders collapsed. All text goes through
     `textContent` — file names and titles come from other people's repositories.
@@ -220,6 +233,7 @@ comment, write the check-run summary.
 | 0 ✅ | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
 | 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
+| 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
 | 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file |
 | 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |

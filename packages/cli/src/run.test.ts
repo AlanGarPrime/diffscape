@@ -52,6 +52,11 @@ describe("pr-atlas CLI", () => {
       "src/a.ts:impacted",
       "src/b.ts:modified",
     ]);
+    expect(map.files[1].diff.hunks).toHaveLength(1);
+
+    const slim = capture();
+    expect(await run(["pr", "--repo", fixture.dir, "--base", "main", "--head", "feature", "--no-diffs", "--compact"], slim)).toBe(0);
+    expect(slim.stdout).not.toContain('"diff"');
   });
 
   it("renders a map file as an HTML page and a Mermaid preview", async () => {

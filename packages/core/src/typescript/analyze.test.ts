@@ -140,17 +140,23 @@ describe("analyzeTypeScript imports", () => {
       "src/i.js": "",
       "src/j.ts": "",
     });
+    const binding = (imported: string, local = imported) => ({ imported, local });
     expect(result.get("src/a.ts")?.imports).toEqual([
-      { to: "src/b.ts", kind: "import", names: ["default", "one", "two"] },
-      { to: "src/c.ts", kind: "import", names: ["*"] },
-      { to: "src/d.ts", kind: "type-import", names: ["T"] },
-      { to: "src/e.ts", kind: "type-import", names: ["U", "V"] },
-      { to: "src/f.ts", kind: "import", names: ["W", "x"] },
-      { to: "src/g.ts", kind: "re-export", names: ["y"] },
-      { to: "src/h.ts", kind: "dynamic-import", names: [] },
-      { to: "src/i.js", kind: "import", names: [] },
-      { to: "src/j.ts", kind: "type-import", names: [] },
-      { to: "src/style.css", kind: "import", names: [] },
+      {
+        to: "src/b.ts",
+        kind: "import",
+        names: ["default", "one", "two"],
+        bindings: [binding("default", "def"), binding("one"), binding("two", "alias")],
+      },
+      { to: "src/c.ts", kind: "import", names: ["*"], bindings: [binding("*", "all")] },
+      { to: "src/d.ts", kind: "type-import", names: ["T"], bindings: [binding("T")] },
+      { to: "src/e.ts", kind: "type-import", names: ["U", "V"], bindings: [binding("U"), binding("V")] },
+      { to: "src/f.ts", kind: "import", names: ["W", "x"], bindings: [binding("W"), binding("x")] },
+      { to: "src/g.ts", kind: "re-export", names: ["y"], bindings: [] },
+      { to: "src/h.ts", kind: "dynamic-import", names: [], bindings: [] },
+      { to: "src/i.js", kind: "import", names: [], bindings: [] },
+      { to: "src/j.ts", kind: "type-import", names: [], bindings: [] },
+      { to: "src/style.css", kind: "import", names: [], bindings: [] },
     ]);
   });
 

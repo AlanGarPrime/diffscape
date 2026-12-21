@@ -209,10 +209,10 @@ describe("buildPrMap", () => {
     expect(file(result, "src/index.css")).toMatchObject({ status: "modified" });
     expect(file(result, "src/index.css")?.language).toBeUndefined();
     expect(edge(result, "src/main.tsx", "src/index.css")).toMatchObject({ kind: "import" });
-    expect(file(result, "src/hooks/useCounter.ts")?.symbols).toEqual([
+    expect(file(result, "src/hooks/useCounter.ts")?.symbols).toMatchObject([
       { name: "useCounter", kind: "hook", status: "modified" },
     ]);
-    expect(file(result, "src/App.tsx")?.symbols).toEqual([{ name: "App", kind: "component", status: "modified" }]);
+    expect(file(result, "src/App.tsx")?.symbols).toMatchObject([{ name: "App", kind: "component", status: "modified" }]);
   });
 
   it("compares against the merge base, like a pull request", async () => {
@@ -228,6 +228,91 @@ describe("buildPrMap", () => {
   it("explains unknown refs", async () => {
     const repo = setup(() => {});
     await expect(map(repo, { base: "does-not-exist" })).rejects.toThrow(/Unknown git ref: does-not-exist/);
+  });
+});
+
+describe("buildPrMap changes", () => {
+  const CLAMP_V2 = [
+    "export function clamp(value: number, min: number, max: number) {",
+    "  return value < min ? min : value > max ? max : value;",
+    "}",
+    "export const PI = 3.14;",
+    "",
+  ].join("\n");
+
+  it("attaches file diffs, symbol diffs and where unchanged files use the changed symbols", async () => {
+    const repo = setup((r) => r.write({ "src/lib/math.ts": CLAMP_V2 }));
+    const result = await map(repo);
+    const math = file(result, "src/lib/math.ts")!;
+
+    expect(math.diff).toEqual({
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 4,
+          newStart: 1,
+          newLines: 4,
+          lines: [
+            " export function clamp(value: number, min: number, max: number) {",
+            "-  return Math.min(max, Math.max(min, value));",
+            "+  return value < min ? min : value > max ? max : value;",
+            " }",
+            " export const PI = 3.14;",
+          ],
+        },
+      ],
+    });
+    expect(math.symbols?.[0]?.diff?.hunks[0]?.lines).toContain("+  return value < min ? min : value > max ? max : value;");
+    expect(file(result, "src/hooks/useCounter.ts")?.usages).toEqual([
+      {
+        from: "src/lib/math.ts",
+        symbol: "clamp",
+        lines: [{ line: 2, text: "export function useCounter(): number { return clamp(1, 0, 10); }" }],
+      },
+    ]);
+    // Re-exports bind no local names, so there is nothing to point at.
+    expect(file(result, "src/lib/index.ts")?.usages).toBeUndefined();
+  });
+
+  it("points at uses of a deleted file's exports", async () => {
+    fixture = new GitFixture();
+    fixture
+      .write({
+        "src/format.ts": "export function format(value: number) { return String(value); }\n",
+        "src/use.ts": 'import { format as show } from "./format";\nexport const label = show(1);\n',
+      })
+      .commit("base");
+    fixture.branch("feature").remove("src/format.ts").commit("feature");
+    const result = await map(fixture);
+
+    expect(file(result, "src/format.ts")?.diff?.hunks[0]?.lines).toEqual([
+      "-export function format(value: number) { return String(value); }",
+    ]);
+    expect(file(result, "src/use.ts")).toMatchObject({
+      status: "impacted",
+      usages: [{ from: "src/format.ts", symbol: "format", lines: [{ line: 2, text: "export const label = show(1);" }] }],
+    });
+  });
+
+  it("keeps the diff budget, sources first", async () => {
+    const repo = setup((r) => r.write({ "src/lib/math.ts": CLAMP_V2, "README.md": "# demo\n\nMore text.\n" }));
+    const result = await map(repo, { maxDiffLines: 5 });
+
+    expect(file(result, "src/lib/math.ts")?.diff?.truncated).toBeUndefined();
+    expect(file(result, "README.md")?.diff).toEqual({ hunks: [], truncated: true });
+  });
+
+  it("marks binary files", async () => {
+    const repo = setup((r) => r.write({ "assets/logo.bin": "\u0000\u0001binary\u0000" }));
+    expect(file(await map(repo), "assets/logo.bin")?.diff).toEqual({ hunks: [], binary: true });
+  });
+
+  it("leaves the changes out when asked", async () => {
+    const repo = setup((r) => r.write({ "src/lib/math.ts": CLAMP_V2 }));
+    const result = await map(repo, { diffs: false });
+
+    expect(result.files.some((node) => node.diff !== undefined || node.usages !== undefined)).toBe(false);
+    expect(file(result, "src/lib/math.ts")?.symbols).toEqual([{ name: "clamp", kind: "function", status: "modified" }]);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Edge, FileNode, FileStatus, PrMap, ReviewGroup } from "@pr-atlas/core";
+import type { DiffHunk, Edge, FileNode, FileStatus, PrMap, ReviewGroup } from "@pr-atlas/core";
 import { layoutTree, type Layout, type PlacedNode } from "../layout.js";
 import type { ViewData } from "../model.js";
 import { buildTree, folderChain, unchangedFolders, type Tree, type TreeFolder } from "../tree.js";
@@ -70,10 +70,13 @@ class ChangeMapView {
     this.chips = el("div", "pa-chips");
     this.canvas = el("div", "pa-canvas");
     this.panel = el("aside", "pa-panel");
+    const handle = el("div", "pa-resize");
+    handle.title = "Drag to resize";
     root.append(header, el("div", "pa-body"));
-    root.lastElementChild!.append(this.canvas, this.panel);
+    root.lastElementChild!.append(this.canvas, handle, this.panel);
     shadow.replaceChildren(style, root);
     this.renderHeader(header);
+    enableResize(handle, this.panel);
 
     this.canvas.addEventListener("click", (event) => {
       if (!(event.target as Element).closest("[data-id]")) {
@@ -394,15 +397,58 @@ class ChangeMapView {
       parts.push(row);
     }
 
+    if (file.usages?.length) {
+      parts.push(el("h3", undefined, "Uses changed code"));
+      for (const usage of file.usages) {
+        const symbol = this.map.files
+          .find((candidate) => candidate.path === usage.from)
+          ?.symbols?.find((candidate) => candidate.name === usage.symbol);
+        const heading = el("div", "pa-usage-head");
+        heading.append(el("code", undefined, usage.symbol));
+        if (symbol) heading.append(el("span", `pa-tag ${symbol.status}`, symbol.status));
+        heading.append(text(" from "), this.fileLink(usage.from));
+        parts.push(heading, usageTable(usage.lines, usage.more));
+      }
+    }
+
     if (file.symbols?.length) {
-      const list = el("ul");
+      const list = el("ul", "pa-symbols");
       for (const symbol of file.symbols) {
         const item = el("li");
-        item.append(el("code", undefined, symbol.name), text(" "), el("span", "pa-kind", symbol.kind));
-        item.append(el("span", `pa-tag ${symbol.status}`, symbol.status));
+        const label = el("span");
+        label.append(el("code", undefined, symbol.name), text(" "), el("span", "pa-kind", symbol.kind));
+        label.append(el("span", `pa-tag ${symbol.status}`, symbol.status));
+        if (symbol.diff?.hunks.length) {
+          // Expandable: how the definition changed (with the private helpers it uses).
+          const details = el("details");
+          const summary = el("summary");
+          summary.append(label);
+          details.append(summary, diffTable(symbol.diff.hunks, false));
+          if (symbol.diff.truncated) details.append(el("p", "pa-hint", "Shortened; see the file diff."));
+          item.append(details);
+        } else {
+          item.append(label);
+        }
         list.append(item);
       }
       parts.push(el("h3", undefined, "Exported symbols"), list);
+    }
+
+    if (file.diff) {
+      parts.push(el("h3", undefined, "Changes"));
+      if (file.diff.binary) {
+        parts.push(el("p", "pa-hint", "Binary file."));
+      } else if (file.diff.hunks.length === 0 && !file.diff.truncated) {
+        parts.push(el("p", "pa-hint", file.previousPath ? "Renamed; the content did not change." : "No text changes."));
+      } else {
+        if (file.diff.hunks.length) parts.push(diffTable(file.diff.hunks, true));
+        if (file.diff.truncated) {
+          const note = el("p", "pa-hint", "The diff is shortened to keep the map small. ");
+          const full = links?.diff ?? links?.file;
+          if (full) note.append(anchor(full, "See it all on the code host"));
+          parts.push(note);
+        }
+      }
     }
 
     const outgoing = this.map.edges.filter((edge) => edge.from === file.path);
@@ -466,6 +512,79 @@ function defaultTitle(map: PrMap): string {
   return repo ? `${repo} · ${what}` : what;
 }
 
+/**
+ * A diff as a table: old and new line numbers (file diffs only), then the line. Symbol diffs
+ * have no meaningful line numbers — they diff the definition text, not the file.
+ */
+function diffTable(hunks: readonly DiffHunk[], numbers: boolean): HTMLElement {
+  const box = el("div", "pa-diff");
+  const table = el("table");
+  for (const hunk of hunks) {
+    const header = el("tr", "hunk");
+    const cell = el("td", "code", `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.section ?? ""}`);
+    if (numbers) header.append(el("td", "num"), el("td", "num"));
+    header.append(cell);
+    table.append(header);
+
+    let oldLine = hunk.oldStart;
+    let newLine = hunk.newStart;
+    for (const line of hunk.lines) {
+      const marker = line[0];
+      const row = el("tr", marker === "+" ? "add" : marker === "-" ? "del" : marker === "\\" ? "note" : "ctx");
+      if (numbers) {
+        const showOld = marker === " " || marker === "-";
+        const showNew = marker === " " || marker === "+";
+        row.append(el("td", "num", showOld ? String(oldLine) : ""), el("td", "num", showNew ? String(newLine) : ""));
+        if (showOld) oldLine++;
+        if (showNew) newLine++;
+      }
+      row.append(el("td", "code", marker === "\\" ? line.slice(1).trim() : line));
+      table.append(row);
+    }
+  }
+  box.append(table);
+  return box;
+}
+
+function usageTable(lines: readonly { line: number; text: string }[], more: number | undefined): HTMLElement {
+  const box = el("div", "pa-diff pa-usages");
+  const table = el("table");
+  for (const { line, text: code } of lines) {
+    const row = el("tr", "ctx");
+    row.append(el("td", "num", String(line)), el("td", "code", code));
+    table.append(row);
+  }
+  if (more) {
+    const row = el("tr", "note");
+    row.append(el("td", "num"), el("td", "code", `…and ${plural(more, "more line")}`));
+    table.append(row);
+  }
+  box.append(table);
+  return box;
+}
+
+/** Lets the user drag the panel's left edge to change its width. */
+function enableResize(handle: HTMLElement, panel: HTMLElement): void {
+  handle.addEventListener("pointerdown", (start) => {
+    start.preventDefault();
+    const startX = start.clientX;
+    const startWidth = panel.getBoundingClientRect().width;
+    handle.setPointerCapture(start.pointerId);
+    const move = (event: PointerEvent): void => {
+      const width = Math.min(Math.max(startWidth + (startX - event.clientX), 260), 1100);
+      panel.style.width = `${width}px`;
+    };
+    const stop = (): void => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  });
+}
+
 function legend(): HTMLElement {
   const box = el("div", "pa-legend");
   const line = (cls: string, label: string): HTMLElement => {
@@ -516,6 +635,9 @@ function fileTitle(file: FileNode, group: ReviewGroup | undefined): string {
   const lines = [`${file.path} (${STATUS_LABEL[file.status]})`];
   if (file.previousPath) lines.push(`renamed from ${file.previousPath}`);
   if (file.symbols?.length) lines.push(file.symbols.map((symbol) => `${symbol.status} ${symbol.name}`).join(", "));
+  if (file.usages?.length) {
+    lines.push(`uses changed: ${file.usages.map((usage) => `${usage.symbol} (${plural(usage.lines.length + (usage.more ?? 0), "line")})`).join(", ")}`);
+  }
   if (group) lines.push(`review group ${group.order}: ${group.title}`);
   return lines.join("\n");
 }

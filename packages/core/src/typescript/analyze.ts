@@ -40,6 +40,13 @@ export interface ImportRef {
   to: string;
   kind: EdgeKind;
   names: string[];
+  /** Local names the import binds: `import { a as b }` → { imported: "a", local: "b" }; namespaces use "*". */
+  bindings: ImportBinding[];
+}
+
+export interface ImportBinding {
+  imported: string;
+  local: string;
 }
 
 export interface ExportedSymbol {
@@ -47,6 +54,8 @@ export interface ExportedSymbol {
   kind: SymbolKind;
   /** Fingerprint of the declaration's tokens; ignores comments and formatting. */
   hash: string;
+  /** Source of the definition: the declaration, then the private helpers it uses. */
+  text: string;
 }
 
 export interface FileAnalysis {
@@ -72,7 +81,9 @@ export function analyzeTypeScript(snapshot: Snapshot): Map<string, FileAnalysis>
     const imports: ImportRef[] = [];
     for (const raw of collectImports(source)) {
       const to = resolveImport(raw.specifier, path, config, fs);
-      if (to !== undefined && to !== path) imports.push({ to, kind: raw.kind, names: raw.names });
+      if (to !== undefined && to !== path) {
+        imports.push({ to, kind: raw.kind, names: raw.names, bindings: raw.bindings });
+      }
     }
     result.set(path, {
       path,
@@ -287,6 +298,7 @@ interface RawImport {
   specifier: string;
   kind: EdgeKind;
   names: string[];
+  bindings: ImportBinding[];
 }
 
 function collectImports(source: ts.SourceFile): RawImport[] {
@@ -296,16 +308,32 @@ function collectImports(source: ts.SourceFile): RawImport[] {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
       const clause = statement.importClause;
       const names: string[] = [];
+      const bindings: ImportBinding[] = [];
       let typeOnly = clause?.isTypeOnly ?? false;
-      if (clause?.name) names.push("default");
-      const bindings = clause?.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings)) names.push("*");
-      if (bindings && ts.isNamedImports(bindings)) {
-        for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text);
-        const allTypes = bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
+      if (clause?.name) {
+        names.push("default");
+        bindings.push({ imported: "default", local: clause.name.text });
+      }
+      const named = clause?.namedBindings;
+      if (named && ts.isNamespaceImport(named)) {
+        names.push("*");
+        bindings.push({ imported: "*", local: named.name.text });
+      }
+      if (named && ts.isNamedImports(named)) {
+        for (const element of named.elements) {
+          const imported = (element.propertyName ?? element.name).text;
+          names.push(imported);
+          bindings.push({ imported, local: element.name.text });
+        }
+        const allTypes = named.elements.length > 0 && named.elements.every((element) => element.isTypeOnly);
         if (!clause?.name && allTypes) typeOnly = true;
       }
-      found.push({ specifier: statement.moduleSpecifier.text, kind: typeOnly ? "type-import" : "import", names });
+      found.push({
+        specifier: statement.moduleSpecifier.text,
+        kind: typeOnly ? "type-import" : "import",
+        names,
+        bindings,
+      });
     } else if (
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier &&
@@ -316,7 +344,7 @@ function collectImports(source: ts.SourceFile): RawImport[] {
         !clause || ts.isNamespaceExport(clause)
           ? ["*"]
           : clause.elements.map((element) => (element.propertyName ?? element.name).text);
-      found.push({ specifier: statement.moduleSpecifier.text, kind: "re-export", names });
+      found.push({ specifier: statement.moduleSpecifier.text, kind: "re-export", names, bindings: [] });
     } else if (
       ts.isImportEqualsDeclaration(statement) &&
       ts.isExternalModuleReference(statement.moduleReference) &&
@@ -326,6 +354,8 @@ function collectImports(source: ts.SourceFile): RawImport[] {
         specifier: statement.moduleReference.expression.text,
         kind: statement.isTypeOnly ? "type-import" : "import",
         names: ["default"],
+        // `import x = require("y")` binds the whole module, like a namespace import.
+        bindings: [{ imported: "*", local: statement.name.text }],
       });
     }
   }
@@ -335,9 +365,9 @@ function collectImports(source: ts.SourceFile): RawImport[] {
       const [argument] = node.arguments;
       if (argument && ts.isStringLiteralLike(argument)) {
         if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-          found.push({ specifier: argument.text, kind: "dynamic-import", names: [] });
+          found.push({ specifier: argument.text, kind: "dynamic-import", names: [], bindings: [] });
         } else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
-          found.push({ specifier: argument.text, kind: "import", names: [] });
+          found.push({ specifier: argument.text, kind: "import", names: [], bindings: [] });
         }
       }
     } else if (
@@ -345,7 +375,7 @@ function collectImports(source: ts.SourceFile): RawImport[] {
       ts.isLiteralTypeNode(node.argument) &&
       ts.isStringLiteral(node.argument.literal)
     ) {
-      found.push({ specifier: node.argument.literal.text, kind: "type-import", names: [] });
+      found.push({ specifier: node.argument.literal.text, kind: "type-import", names: [], bindings: [] });
     }
     ts.forEachChild(node, visit);
   };
@@ -375,8 +405,11 @@ function mergeImports(imports: readonly ImportRef[]): ImportRef[] {
     const existing = merged.get(key);
     if (existing) {
       for (const name of item.names) if (!existing.names.includes(name)) existing.names.push(name);
+      for (const binding of item.bindings) {
+        if (!existing.bindings.some((known) => known.local === binding.local)) existing.bindings.push(binding);
+      }
     } else {
-      merged.set(key, { to: item.to, kind: item.kind, names: [...item.names] });
+      merged.set(key, { to: item.to, kind: item.kind, names: [...item.names], bindings: [...item.bindings] });
     }
   }
   return [...merged.values()]
@@ -522,11 +555,14 @@ function collectExports(source: ts.SourceFile, jsx: boolean): ExportedSymbol[] {
       .flatMap((name) => locals.get(name)?.nodes ?? [])
       .filter((node) => !nodes.includes(node))
       .map((node) => node.getText(source));
-    return [...own, ...helpers].join("\n");
+    return [...own, ...helpers].join("\n\n");
   };
 
   return [...exported.entries()]
-    .map(([name, entry]) => ({ name, kind: entry.kind, hash: fingerprint(definitionText(entry.nodes)) }))
+    .map(([name, entry]) => {
+      const text = definitionText(entry.nodes);
+      return { name, kind: entry.kind, hash: fingerprint(text), text };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -637,7 +673,7 @@ function isJsxFile(path: string): boolean {
   return /\.(tsx|jsx)$/i.test(path);
 }
 
-function scriptKind(path: string): ts.ScriptKind {
+export function scriptKind(path: string): ts.ScriptKind {
   const ext = posix.extname(path).toLowerCase();
   if (ext === ".tsx") return ts.ScriptKind.TSX;
   if (ext === ".jsx") return ts.ScriptKind.JSX;
