@@ -1,6 +1,6 @@
 {
   "name": "@pr-atlas/core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Data contracts and analysis engine for pr-atlas change maps",
   "license": "MIT",
   "type": "module",
