@@ -129,7 +129,9 @@ user's OK first.
    Then `pr-atlas intent block <file> --base <base> --compare-url` prints a link to GitHub's
    "Open a pull request" page with the description already filled in; the user adds a title
    and creates the PR. To put a description of your own above the block, write it to a temp
-   file and add `--body-file <file>`.
+   file and add `--body-file <file>`. GitHub refuses links over about 8000 characters, and
+   the command says so: shorten the description and rationales, or let the user open the PR
+   first and continue with case 2 or 3.
 
 ## 7. Report
 

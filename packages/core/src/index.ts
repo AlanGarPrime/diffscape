@@ -7,6 +7,7 @@ export {
   extractIntentBlock,
   parseIntent,
   upsertIntentBlock,
+  type IntentBlockOptions,
 } from "./intent-block.js";
 export { checkIntent, type IntentCheck } from "./intent-check.js";
 export { Git, GitError } from "./git.js";

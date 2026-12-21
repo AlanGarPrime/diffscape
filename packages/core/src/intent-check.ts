@@ -67,8 +67,9 @@ export function checkIntent(intent: PrIntent, map: PrMap): IntentCheck {
     warnings.push(`The intent was written for commit ${intent.headSha.slice(0, 7)}; it now describes ${map.head.sha.slice(0, 7)}`);
   }
 
-  const checked: PrIntent = { schema: intent.schema, headSha: map.head.sha, groups };
-  if (intent.summary !== undefined && intent.summary.trim() !== "") checked.summary = intent.summary.trim();
+  // Key order is the order in the block: the summary reads best before the groups.
+  const summary = intent.summary?.trim();
+  const checked: PrIntent = { schema: intent.schema, headSha: map.head.sha, ...(summary ? { summary } : {}), groups };
   return { intent: checked, errors, warnings, uncovered };
 }
 

@@ -63,7 +63,7 @@ const processIo: Io = {
   },
 };
 
-/** URLs longer than this may be cut by browsers or GitHub; paste the block instead. */
+/** GitHub answers 414 for longer links (checked: 9169 characters failed, 4000 worked). */
 const MAX_URL = 8000;
 
 const require = createRequire(import.meta.url);
@@ -418,10 +418,12 @@ const COMMANDS: Command[] = [
       }
 
       if (action === "block") {
+        // In a link every indentation space costs three characters, so the JSON goes on one line.
+        const compact = values["compare-url"] === true;
         const body =
           typeof values["body-file"] === "string"
-            ? upsertIntentBlock(await readFile(resolve(values["body-file"]), "utf8"), check.intent)
-            : `${encodeIntentBlock(check.intent)}\n`;
+            ? upsertIntentBlock(await readFile(resolve(values["body-file"]), "utf8"), check.intent, { compact })
+            : `${encodeIntentBlock(check.intent, { compact })}\n`;
         if (!values["compare-url"]) {
           await emit(body, values, io);
           return 0;
@@ -433,7 +435,13 @@ const COMMANDS: Command[] = [
         const pushed = (await git.refExists(`origin/${head}`)) && (await git.resolve(`origin/${head}`)) === map.head.sha;
         if (!pushed) io.err(`pr-atlas: warning: push the branch first (git push -u origin ${head}); GitHub opens pull requests only for pushed branches\n`);
         const url = compareUrl({ owner, repo, base, head, body, ...(env["GITHUB_SERVER_URL"] ? { serverUrl: env["GITHUB_SERVER_URL"] } : {}) });
-        if (url.length > MAX_URL) io.err("pr-atlas: warning: the link is very long and may be cut; paste the block into the description instead\n");
+        if (url.length > MAX_URL) {
+          throw new Error(
+            `the link would be ${url.length} characters and GitHub refuses links over about ${MAX_URL} ` +
+              "(414 Request-URI Too Large). Shorten the description or rationales, or open the pull request " +
+              "first and paste the output of `pr-atlas intent block` into its description.",
+          );
+        }
         await emit(`${url}\n`, values, io);
         return 0;
       }

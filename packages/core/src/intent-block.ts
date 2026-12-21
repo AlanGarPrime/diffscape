@@ -21,9 +21,14 @@ export class IntentBlockError extends Error {
  * `-\u002d`: JSON.parse reads it back unchanged, but the comment can never be closed early
  * by text such as a group title containing `-->`.
  */
-export function encodeIntentBlock(intent: PrIntent): string {
-  const json = JSON.stringify(intent, null, 2).replace(/--/g, "-\\u002d");
+export function encodeIntentBlock(intent: PrIntent, options: IntentBlockOptions = {}): string {
+  const json = JSON.stringify(intent, null, options.compact ? undefined : 2).replace(/--/g, "-\\u002d");
   return `<!-- ${MARKER}\n${json}\n-->`;
+}
+
+export interface IntentBlockOptions {
+  /** One-line JSON: for links, where every indentation space costs three characters. */
+  compact?: boolean;
 }
 
 /**
@@ -44,8 +49,12 @@ export function extractIntentBlock(body: string | null | undefined): PrIntent | 
 }
 
 /** Inserts the intent block into a PR description, replacing an existing one. */
-export function upsertIntentBlock(body: string | null | undefined, intent: PrIntent): string {
-  const block = encodeIntentBlock(intent);
+export function upsertIntentBlock(
+  body: string | null | undefined,
+  intent: PrIntent,
+  options: IntentBlockOptions = {},
+): string {
+  const block = encodeIntentBlock(intent, options);
   const current = body ?? "";
   if (BLOCK_RE.test(current)) {
     // A replacer function, so `$` sequences in the JSON are not treated as patterns.
