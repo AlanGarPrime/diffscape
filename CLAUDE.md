@@ -77,5 +77,14 @@ a new schema version, a reader that still accepts the old one, and a changeset.
 ## Releases
 
 Versioning with changesets: each user-visible change gets a `.changeset/*.md` file
-(`pnpm changeset`); `pnpm release` builds and publishes. Not published yet — npm org
-`@pr-atlas` still has to be created by the owner.
+(`pnpm changeset`). All packages share one version (`linked` in
+[.changeset/config.json](.changeset/config.json)), and the GitHub Action is released with it:
+
+1. Branch `release/vX.Y.Z` from main, run `pnpm changeset version` (bumps versions, writes
+   the CHANGELOG.md files, removes the consumed changesets), build, test, open a PR.
+2. After the owner merges it: tag the merge commit `vX.Y.Z` and move the major tag `vX` to it
+   (`git tag -f vX <sha>`, `git push origin vX.Y.Z`, `git push -f origin vX`). Projects use
+   `AlanGarPrime/pr-atlas@vX`, so moving `vX` is the moment a release reaches them — never
+   move it to untested code. Ask the owner before pushing tags.
+3. npm: `pnpm release` builds and publishes — not used yet; the npm org `@pr-atlas` still
+   has to be created by the owner.

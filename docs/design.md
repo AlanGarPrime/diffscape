@@ -183,10 +183,12 @@ read-only token, so the action builds and uploads the map but publishes nothing.
 
 The pr-atlas repository runs the action on its own pull requests (`uses: ./`).
 
-Open: GitHub shows non-zipped HTML artifacts in the browser, but whether it runs their
-scripts is undocumented. If it does not, the fallback is a static viewer page that loads
-`prs/<number>.json` from the data branch (works without login for public repositories), and
-the browser extension of stage 5.
+The map link opens the non-zipped HTML artifact on github.com, scripts included (verified on
+2026-12-21); viewers must be signed in to GitHub, and the artifact expires after
+`retention-days` (30 by default). The data branch keeps the JSON for longer-lived viewers.
+
+Versions: projects pin the action to the major tag (`uses: AlanGarPrime/pr-atlas@v0`), which is
+moved to each new `v0.x.y` release; `@main` is for trying unreleased changes only.
 
 ### Rendering and viewers
 
@@ -261,7 +263,7 @@ the browser extension of stage 5.
 | 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
-| 3 | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (built; verifying on pr-atlas's own PR, then the pilot) |
+| 3 ✅ | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (verified on the pilot's PR #2) |
 | 4 | Plugin with skills, `init`, `intent` | A PR prepared by the skill shows groups and review order |
 | 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
