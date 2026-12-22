@@ -124,7 +124,10 @@ describe("diffscape CLI", () => {
       base: { ref: "main" },
       head: { ref: "feature", sha: headSha },
       groups: [{ id: "b", order: 1 }],
+      // The fixture has no remote: the event names the repository.
+      repo: { provider: "github", owner: "acme", name: "app" },
     });
+    expect(map.repo.webUrl).toBeUndefined();
     expect(map.intentStale).toBeUndefined();
 
     // Even with $GITHUB_REPOSITORY set (as in GitHub Actions), the event decides the repository.
@@ -136,12 +139,17 @@ describe("diffscape CLI", () => {
     expect(dry.stdout).toContain("1. **The value of b**");
 
     const github = new FakeGitHub();
+    github.branches.add("diffscape-data");
+    github.files.set("prs/1.json", { sha: "old", content: "{}" });
+    github.pulls.set(1, { title: "Old", body: null, headSha: "x", headRef: "x", baseRef: "main", closedAt: "2020-01-01T00:00:00Z" });
     const outputs = join(fixture.dir, "outputs.txt");
     const summary = join(fixture.dir, "summary.md");
     const published = capture();
     published.env = { GITHUB_TOKEN: "test-token", GITHUB_OUTPUT: outputs, GITHUB_STEP_SUMMARY: summary };
     published.fetch = github.fetch;
-    expect(await run(["publish", mapFile, "--event", eventFile, "--map-url", "https://example.com/map"], published)).toBe(0);
+    expect(await run(["publish", mapFile, "--event", eventFile, "--map-url", "https://example.com/map", "--keep-days", "90"], published)).toBe(0);
+    expect(published.stderr).toContain("removed old maps of #1\n");
+    expect(github.files.has("prs/1.json")).toBe(false);
     expect(published.stderr).toContain("created comment https://github.example/comment/");
     expect(github.files.has("prs/5.json")).toBe(true);
     expect(github.checkRuns).toHaveLength(1);

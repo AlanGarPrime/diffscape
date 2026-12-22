@@ -1,5 +1,6 @@
 import type { PrMap } from "@diffscape/core";
 import { mapStats, renderSummaryMarkdown, statsLine } from "@diffscape/render";
+import { removeOldMaps } from "./cleanup.js";
 import { GitHubError, encodePath, type GitHubClient } from "./client.js";
 
 /** Hidden marker that identifies diffscape's own comment, so it is updated instead of repeated. */
@@ -26,6 +27,8 @@ export interface PublishOptions {
   check?: boolean;
   /** Branch for `prs/<number>.json`; false to skip. Default "diffscape-data". */
   dataBranch?: string | false;
+  /** Also remove maps of pull requests closed this many days ago; 0 (default) keeps all. */
+  keepDays?: number;
   toolVersion: string;
 }
 
@@ -33,6 +36,10 @@ export interface PublishReport {
   data?: { branch: string; path: string; createdBranch: boolean };
   check?: { id: number; url: string };
   comment?: { id: number; url: string; action: "created" | "updated" };
+  /** Old maps removed from the data branch, by PR number. */
+  removed?: number[];
+  /** Problems that did not affect this pull request's results. */
+  warnings: string[];
   /** Steps that failed; the others were still attempted. */
   errors: string[];
 }
@@ -47,7 +54,7 @@ export async function publishMap(
   target: PublishTarget,
   options: PublishOptions,
 ): Promise<PublishReport> {
-  const report: PublishReport = { errors: [] };
+  const report: PublishReport = { warnings: [], errors: [] };
   const step = async (name: string, run: () => Promise<void>): Promise<void> => {
     try {
       await run();
@@ -80,6 +87,13 @@ export async function publishMap(
     await step("comment", async () => {
       report.comment = await upsertComment(client, target, commentBody(map, options));
     });
+  }
+  if (branch !== false && report.data && options.keepDays) {
+    try {
+      report.removed = await removeOldMaps(client, { owner: target.owner, repo: target.repo, branch, keepDays: options.keepDays });
+    } catch (error) {
+      report.warnings.push(`removing old maps: ${(error as Error).message}`);
+    }
   }
   return report;
 }

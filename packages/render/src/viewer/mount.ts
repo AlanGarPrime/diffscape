@@ -1,6 +1,7 @@
 import type { DiffHunk, Edge, FileNode, FileStatus, PrMap, ReviewGroup } from "@diffscape/core";
 import { layoutTree, type Layout, type PlacedNode } from "../layout.js";
 import { computeLinks } from "../links.js";
+import { touchedModules, type ModuleTouch } from "../modules.js";
 import type { Theme, ViewData } from "../model.js";
 import { buildTree, folderChain, unchangedFolders, type Tree, type TreeFolder } from "../tree.js";
 import { STYLES } from "./styles.js";
@@ -22,6 +23,8 @@ const STATUS_LABEL: Record<FileStatus, string> = {
   context: "context",
 };
 const CHAR_WIDTH = 7.1;
+/** Colours for modules (styles.ts: --m1 …); the ones with fewest changes share the grey. */
+const MODULE_COLORS = 7;
 
 export interface ChangeMapHandle {
   /** Switches the colours without losing the selection. */
@@ -47,6 +50,8 @@ class ChangeMapView {
   private selected: string | undefined;
   private hovered: string | undefined;
   private activeGroup: string | undefined;
+  private activeModule: string | undefined;
+  private readonly modules: ModuleTouch[];
   private readonly groupOf = new Map<string, ReviewGroup>();
 
   private readonly root: HTMLDivElement;
@@ -62,6 +67,7 @@ class ChangeMapView {
     private readonly data: ViewData,
   ) {
     this.map = data.map;
+    this.modules = touchedModules(this.map);
     for (const group of [...this.map.groups].sort((a, b) => a.order - b.order)) {
       for (const path of group.files) if (!this.groupOf.has(path)) this.groupOf.set(path, group);
     }
@@ -90,6 +96,7 @@ class ChangeMapView {
       if (!(event.target as Element).closest("[data-id]")) {
         this.selected = undefined;
         this.activeGroup = undefined;
+        this.activeModule = undefined;
         this.refreshSelection();
       }
     });
@@ -142,6 +149,36 @@ class ChangeMapView {
     actions.append(collapseButton, expandButton);
     bar.append(this.chips, actions);
     header.append(bar, legend());
+    if (this.modules.length > 0) header.append(this.moduleBar());
+  }
+
+  /** One button per module: lights up its files and describes it in the panel. */
+  private moduleBar(): HTMLElement {
+    const bar = el("div", "pa-chips pa-modules");
+    bar.append(el("span", "pa-meta", "Modules"));
+    for (const { module, changed, other } of this.modules) {
+      const chip = el("button", "pa-chip");
+      chip.dataset["module"] = module.id;
+      chip.append(this.moduleDot(module.id), text(changed > 0 ? `${module.title} ${changed}` : module.title));
+      chip.title = `${plural(changed, "changed file")}, ${other} unchanged on the map`;
+      chip.addEventListener("click", () => {
+        this.activeModule = this.activeModule === module.id ? undefined : module.id;
+        this.activeGroup = undefined;
+        this.selected = undefined;
+        this.refreshSelection();
+      });
+      bar.append(chip);
+    }
+    return bar;
+  }
+
+  private moduleDot(id: string): HTMLElement {
+    return el("span", `pa-mdot ${this.moduleColor(id)}`);
+  }
+
+  private moduleColor(id: string): string {
+    const index = this.modules.findIndex((touch) => touch.module.id === id);
+    return index >= 0 && index < MODULE_COLORS ? `m${index + 1}` : "m0";
   }
 
   private renderChips(): void {
@@ -225,6 +262,7 @@ class ChangeMapView {
       } else {
         this.selected = node.id;
         this.activeGroup = undefined;
+        this.activeModule = undefined;
         this.refreshSelection();
       }
     });
@@ -246,13 +284,17 @@ class ChangeMapView {
 
     if (item.kind === "file") {
       const file = item.file;
+      if (file.module !== undefined) {
+        const stripe = { x: node.x + 2, y: node.y + 4, width: 3, height: node.height - 8, rx: 1.5 };
+        group.append(svgEl("rect", { class: `stripe ${this.moduleColor(file.module)}`, ...stripe }));
+      }
       const reviewGroup = this.groupOf.get(file.path);
       if (reviewGroup) {
         const badge = svgEl("g", { class: "group-badge" });
-        badge.append(svgEl("circle", { cx: node.x + 12, cy: node.cy, r: 8 }));
-        badge.append(svgText(String(reviewGroup.order), { x: node.x + 12, y: node.cy }));
+        badge.append(svgEl("circle", { cx: node.x + 15, cy: node.cy, r: 8 }));
+        badge.append(svgText(String(reviewGroup.order), { x: node.x + 15, y: node.cy }));
         group.append(badge);
-        labelX = node.x + 26;
+        labelX = node.x + 28;
       }
       if (file.additions !== undefined || file.deletions !== undefined) {
         const counts = svgEl("text", { x: rightEdge, y: node.cy, "text-anchor": "end" });
@@ -273,7 +315,7 @@ class ChangeMapView {
         rightEdge -= 32;
       }
       group.append(svgText(fit(item.label, rightEdge - labelX), { class: "label", x: labelX, y: node.cy }));
-      group.append(svgTitle(fileTitle(file, reviewGroup)));
+      group.append(svgTitle(`${fileTitle(file, reviewGroup)}${this.moduleTitle(file)}`));
     } else {
       const total = item.files.length;
       const changed = item.files.filter((file) => isChange(file.status)).length;
@@ -296,8 +338,16 @@ class ChangeMapView {
   // ---------------------------------------------------------------------------------------
   // Selection, focus and the side panel
 
+  private moduleTitle(file: FileNode): string {
+    const module = this.map.modules?.find((candidate) => candidate.id === file.module);
+    return module ? `\nModule: ${module.title}` : "";
+  }
+
   private refreshSelection(): void {
     if (!this.svg) return;
+    for (const chip of this.root.querySelectorAll<HTMLElement>("[data-module]")) {
+      chip.setAttribute("aria-pressed", String(chip.dataset["module"] === this.activeModule));
+    }
     for (const node of this.svg.querySelectorAll(".node")) {
       node.classList.toggle("selected", node.getAttribute("data-id") === this.selected);
     }
@@ -316,6 +366,11 @@ class ChangeMapView {
       const group = this.map.groups.find((candidate) => candidate.id === this.activeGroup);
       for (const path of group?.files ?? []) {
         const leaf = this.tree.leafOf.get(path);
+        if (leaf !== undefined) focus.add(leaf);
+      }
+    } else if (this.activeModule !== undefined) {
+      for (const file of this.map.files) {
+        const leaf = file.module === this.activeModule ? this.tree.leafOf.get(file.path) : undefined;
         if (leaf !== undefined) focus.add(leaf);
       }
     }
@@ -345,6 +400,7 @@ class ChangeMapView {
     for (const folder of folderChain(buildTree(this.map.files).root, path)) this.collapsed.delete(folder);
     this.selected = path;
     this.activeGroup = undefined;
+    this.activeModule = undefined;
     this.render();
     this.svg?.querySelector(`[data-id="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "center", inline: "nearest" });
   }
@@ -360,6 +416,8 @@ class ChangeMapView {
       panel.append(...this.fileDetails(node.item.file));
     } else if (node?.item.kind === "folder") {
       panel.append(...this.folderDetails(node.item));
+    } else if (this.activeModule !== undefined) {
+      panel.append(...this.moduleDetails(this.activeModule));
     } else {
       if (this.map.summary) panel.prepend(el("h3", undefined, "About this pull request"), el("p", undefined, this.map.summary));
       panel.append(
@@ -379,12 +437,34 @@ class ChangeMapView {
       if (group.id === this.activeGroup && group.rationale) item.append(el("small", undefined, group.rationale));
       item.addEventListener("click", () => {
         this.activeGroup = this.activeGroup === group.id ? undefined : group.id;
+        this.activeModule = undefined;
         this.selected = undefined;
         this.refreshSelection();
       });
       list.append(item);
     }
     return [el("h3", undefined, "Review order"), list];
+  }
+
+  private moduleDetails(id: string): HTMLElement[] {
+    const module = this.map.modules?.find((candidate) => candidate.id === id);
+    if (!module) return [];
+    const title = el("h2", undefined, module.title);
+    title.prepend(this.moduleDot(id), text(" "));
+    const parts: HTMLElement[] = [title];
+    if (module.description) parts.push(el("p", undefined, module.description));
+    const files = this.map.files.filter((file) => file.module === id);
+    for (const [heading, changed] of [["Changed files", true], ["Unchanged, on the map", false]] as const) {
+      const list = el("ul");
+      for (const file of files.filter((candidate) => isChange(candidate.status) === changed)) {
+        const item = el("li");
+        item.append(this.fileLink(file.path));
+        if (changed) item.append(el("span", `pa-tag ${file.status}`, STATUS_LABEL[file.status]));
+        list.append(item);
+      }
+      if (list.childElementCount > 0) parts.push(el("h3", undefined, heading), list);
+    }
+    return parts;
   }
 
   private fileDetails(file: FileNode): HTMLElement[] {
@@ -395,7 +475,8 @@ class ChangeMapView {
     if (file.previousPath) parts.push(el("p", "pa-hint", `renamed from ${file.previousPath}`));
     const module = file.module === undefined ? undefined : this.map.modules?.find((candidate) => candidate.id === file.module);
     if (module) {
-      const line = el("p", "pa-module", "Module: ");
+      const line = el("p", "pa-module");
+      line.append(this.moduleDot(module.id), text(" Module: "));
       line.append(el("strong", undefined, module.title));
       parts.push(line);
       if (module.description) parts.push(el("p", "pa-hint", module.description));

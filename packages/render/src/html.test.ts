@@ -84,4 +84,14 @@ describe("computeLinks", () => {
       "https://bitbucket.org/team/app/pull-requests/12/diff#chg-src/a%20b.ts",
     );
   });
+
+  it("links to self-hosted servers", () => {
+    const at = (provider: PrMap["repo"]["provider"]): PrMap =>
+      sampleMap({ repo: { provider, owner: "PROJ", name: "app", webUrl: "https://git.example" } });
+    expect(computeLinks(at("github"))["src/user.ts"]?.file).toBe(`https://git.example/PROJ/app/blob/${"a".repeat(40)}/src/user.ts`);
+    expect(computeLinks(at("bitbucket"))["src/a b.ts"]).toEqual({
+      file: `https://git.example/projects/PROJ/repos/app/browse/src/a%20b.ts?at=${"a".repeat(40)}`,
+      diff: "https://git.example/projects/PROJ/repos/app/pull-requests/12/diff#src/a%20b.ts",
+    });
+  });
 });

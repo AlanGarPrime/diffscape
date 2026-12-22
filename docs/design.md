@@ -85,7 +85,7 @@ head commit:
   - `files[].usages` — for any file on the map, the lines where it uses a symbol the PR
     modified or removed (by local name, through `import * as ns` as `ns.symbol`, in JSX and
     in types), 20 lines per symbol. For an impacted file this answers "what do I check here".
-    Re-exports bind no names, so usages through barrel files are not followed yet.
+    Usages through re-exporting files (`index.ts`) are followed to the defining file.
 - `edges[]` — `from` imports `to`, with kind (`import`, `type-import`, `re-export`,
   `dynamic-import`) and imported names. Kept when at least one end changed, or along a chain
   of impact. `change: "added" | "removed"` marks a dependency the PR introduced or dropped in
@@ -235,7 +235,9 @@ Steps: build diffscape from the action's own files (not on npm yet), `diffscape 
 with the artifact URL. Publishing does three independent steps — a failing one does not stop
 the others, and the step fails at the end with all errors listed:
 
-- **Data branch**: `prs/<number>.json`.
+- **Data branch**: `prs/<number>.json`. Maps of pull requests closed more than `keep-days` (90)
+  ago are removed, at most 20 lookups a run; a failure there is only a warning. They stay for a
+  while after closing because embedded viewers show merged pull requests too.
 - **Check run** "diffscape", conclusion `neutral` (informational, never blocks a merge): the
   summary as output, the map as details link, file annotations for exported API changes and
   new dependencies. A rerun on the same commit (PR edited) updates it instead of adding one.
@@ -272,7 +274,8 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
     symbols (each expandable to its definition diff), the file diff with line numbers,
     "depends on" / "used by" (new and removed dependencies marked) and links to the host;
     folders collapse and expand by click, merging their arcs;
-    impacted and context files can be hidden; review groups (stage 4) highlight their files.
+    impacted and context files can be hidden; review groups and modules highlight their files
+    (a stripe on each file shows its module; seven colours, further modules share the grey).
     Maps over 40 files open with unchanged folders collapsed. All text goes through
     `textContent` — file names and titles come from other people's repositories.
   - Browsers import `@diffscape/render/viewer` (`mountChangeMap(element, data)`); Node imports
@@ -307,6 +310,9 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 - Kinds: `hook` (`use*`), `component` (PascalCase function, arrow or `forwardRef`/`memo` in
   `.tsx`/`.jsx`), `function`, `class`, `interface`, `type`, `enum`, `variable`, `other`.
 - Impact: unchanged importers of changed (and deleted) files, hop by hop, depth 1 by default.
+  Re-exporting files are looked through ([reexports.ts](../packages/core/src/typescript/reexports.ts)):
+  a file that gets a changed symbol from an `index.ts` is shown at its real distance together
+  with the files in between, while other importers of that `index.ts` stay off the map.
 - Other languages through a language-adapter interface, implemented with tree-sitter.
 
 ## Packages
@@ -345,8 +351,9 @@ Stages 0–4 make the first usable version.
   (priority3/pr-atlas), so everything was renamed to diffscape on 2026-12-22, without
   compatibility for the old names (the pilot was the only user). The owner holds the npm org
   `diffscape`. Tags up to `v0.3.0` keep the old names inside.
-- Links in the viewer assume github.com / gitlab.com / bitbucket.org; self-hosted instances
-  get no links yet (the map would need the host).
+- Self-hosted servers are recognised by `github`, `gitlab` or `bitbucket` in the host name, and
+  GitHub Enterprise under any name from the pull request event. GitLab or Bitbucket under
+  another name still get no links.
 - `gh` CLI is not installed on the owner's machine: `intent write` needs it or a token
   (`GITHUB_TOKEN`/`GH_TOKEN`); without either the skill hands over the block or a prefilled
   new-PR link.

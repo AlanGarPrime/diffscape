@@ -28,6 +28,9 @@ inputs:
   data-branch:
     description: Branch for prs/<number>.json, read by the browser extension; empty to skip.
     default: diffscape-data
+  keep-days:
+    description: Remove maps from the data branch this many days after their pull request closed; 0 keeps all.
+    default: "90"
   retention-days:
     description: Days to keep the HTML map artifact.
     default: "30"
@@ -53,7 +56,7 @@ runs:
         echo "::error::diffscape runs on pull_request events, not $GITHUB_EVENT_NAME"
         exit 1
 
-    # diffscape is not on npm yet: build it from the action's own checkout.
+    # Built from the action's own checkout, so the tag a project pins is exactly what runs.
     - uses: pnpm/action-setup@v6
       with:
         version: 11.20.0
@@ -108,10 +111,11 @@ runs:
         MAP_JSON: ${{ steps.map.outputs.json }}
         MAP_URL: ${{ steps.upload.outputs.artifact-url }}
         DATA_BRANCH: ${{ inputs.data-branch }}
+        KEEP_DAYS: ${{ inputs.keep-days }}
         COMMENT: ${{ inputs.comment }}
         CHECK: ${{ inputs.check }}
       run: |
-        args=(publish "$MAP_JSON" --event "$GITHUB_EVENT_PATH" --map-url "$MAP_URL")
+        args=(publish "$MAP_JSON" --event "$GITHUB_EVENT_PATH" --map-url "$MAP_URL" --keep-days "$KEEP_DAYS")
         if [ -n "$DATA_BRANCH" ]; then args+=(--data-branch "$DATA_BRANCH"); else args+=(--no-data); fi
         if [ "$COMMENT" != "true" ]; then args+=(--no-comment); fi
         if [ "$CHECK" != "true" ]; then args+=(--no-check); fi

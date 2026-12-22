@@ -1,4 +1,5 @@
 export { GitHubClient, GitHubError, type GitHubClientOptions } from "./client.js";
+export { removeOldMaps, type CleanupOptions } from "./cleanup.js";
 export { EventError, readPullRequestEvent, type PullRequestContext } from "./event.js";
 export {
   compareUrl,

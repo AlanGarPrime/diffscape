@@ -158,6 +158,14 @@ const COMMANDS: Command[] = [
         onWarning: (message) => io.err(`diffscape: warning: ${message}\n`),
       });
       if (event) {
+        // The event knows the repository better than the git remote: GitHub Enterprise may live
+        // under any host name.
+        const origin = event.url ? new URL(event.url).origin : "https://github.com";
+        const { webUrl: _remote, ...repo } = map.repo;
+        map = {
+          ...map,
+          repo: { ...repo, provider: "github", owner: event.owner, name: event.repo, ...(origin === "https://github.com" ? {} : { webUrl: origin }) },
+        };
         // Show branch names rather than the SHAs the map was built from.
         map = { ...map, base: { ...map.base, ref: event.baseRef }, head: { ...map.head, ref: event.headRef } };
         const intent = applyIntent(map, event.body);
@@ -249,6 +257,7 @@ const COMMANDS: Command[] = [
       "  --event <file>         GitHub event; PRs from forks are skipped (their token is read-only)",
       "  --repository <o/name>  Repository (default: $GITHUB_REPOSITORY, then the map's origin)",
       `  --data-branch <name>   Branch for prs/<number>.json (default: ${DEFAULT_DATA_BRANCH})`,
+      "  --keep-days <n>        Remove maps of pull requests closed n days ago (default: 0, keep all)",
       "  --no-data              Do not write the data branch",
       "  --no-check             Do not create a check run",
       "  --no-comment           Do not post or update the PR comment",
@@ -260,6 +269,7 @@ const COMMANDS: Command[] = [
       event: { type: "string" },
       repository: { type: "string" },
       "data-branch": { type: "string" },
+      "keep-days": { type: "string" },
       data: { type: "boolean", default: true },
       check: { type: "boolean", default: true },
       comment: { type: "boolean", default: true },
@@ -283,6 +293,7 @@ const COMMANDS: Command[] = [
         comment: values["comment"] !== false,
         check: values["check"] !== false,
         dataBranch: values["data"] === false ? (false as const) : typeof values["data-branch"] === "string" ? values["data-branch"] : DEFAULT_DATA_BRANCH,
+        ...(typeof values["keep-days"] === "string" ? { keepDays: nonNegativeInt(values["keep-days"], "--keep-days") } : {}),
         toolVersion: VERSION,
       };
 
@@ -307,6 +318,8 @@ const COMMANDS: Command[] = [
       if (report.data) io.err(`diffscape: wrote ${report.data.branch}:${report.data.path}${report.data.createdBranch ? " (created the branch)" : ""}\n`);
       if (report.check) io.err(`diffscape: check run ${report.check.url}\n`);
       if (report.comment) io.err(`diffscape: ${report.comment.action} comment ${report.comment.url}\n`);
+      if (report.removed?.length) io.err(`diffscape: removed old maps of ${report.removed.map((number) => `#${number}`).join(", ")}\n`);
+      for (const warning of report.warnings) io.err(`diffscape: warning: ${warning}\n`);
       for (const error of report.errors) io.err(`diffscape publish: ${error}\n`);
 
       // In GitHub Actions: step outputs and the run's summary page.

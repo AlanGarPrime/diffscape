@@ -152,7 +152,7 @@ describe("analyzeTypeScript imports", () => {
       { to: "src/d.ts", kind: "type-import", names: ["T"], bindings: [binding("T")] },
       { to: "src/e.ts", kind: "type-import", names: ["U", "V"], bindings: [binding("U"), binding("V")] },
       { to: "src/f.ts", kind: "import", names: ["W", "x"], bindings: [binding("W"), binding("x")] },
-      { to: "src/g.ts", kind: "re-export", names: ["y"], bindings: [] },
+      { to: "src/g.ts", kind: "re-export", names: ["y"], bindings: [], reExports: [{ imported: "y", exported: "y" }] },
       { to: "src/h.ts", kind: "dynamic-import", names: [], bindings: [] },
       { to: "src/i.js", kind: "import", names: [], bindings: [] },
       { to: "src/j.ts", kind: "type-import", names: [], bindings: [] },

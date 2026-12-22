@@ -10,8 +10,10 @@ export interface WantedSymbol {
   symbol: string;
   /** Local name in this file: the binding, or the namespace for `import * as ns`. */
   local: string;
-  /** `local` is a namespace: look for `local.symbol`. */
+  /** `local` is a namespace: look for `local.<member>`. */
   namespace: boolean;
+  /** The symbol's name in the namespace, when a re-export renamed it. Default: `symbol`. */
+  member?: string;
 }
 
 const MAX_LINES_PER_SYMBOL = 20;
@@ -51,7 +53,7 @@ export function findUsages(path: string, text: string, wanted: readonly WantedSy
     }
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       for (const entry of namespaces.get(node.expression.text) ?? []) {
-        if (node.name.text === entry.symbol) record(entry, node);
+        if (node.name.text === (entry.member ?? entry.symbol)) record(entry, node);
       }
     }
     ts.forEachChild(node, visit);

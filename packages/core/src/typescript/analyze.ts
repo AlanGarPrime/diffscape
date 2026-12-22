@@ -42,6 +42,16 @@ export interface ImportRef {
   names: string[];
   /** Local names the import binds: `import { a as b }` → { imported: "a", local: "b" }; namespaces use "*". */
   bindings: ImportBinding[];
+  /**
+   * What this file passes on from there: `export { a as b } from` → { imported: "a", exported:
+   * "b" }; `export * from` → "*", "*"; `export * as ns from` → "*", "ns".
+   */
+  reExports?: ReExport[];
+}
+
+export interface ReExport {
+  imported: string;
+  exported: string;
 }
 
 export interface ImportBinding {
@@ -82,7 +92,7 @@ export function analyzeTypeScript(snapshot: Snapshot): Map<string, FileAnalysis>
     for (const raw of collectImports(source)) {
       const to = resolveImport(raw.specifier, path, config, fs);
       if (to !== undefined && to !== path) {
-        imports.push({ to, kind: raw.kind, names: raw.names, bindings: raw.bindings });
+        imports.push({ to, kind: raw.kind, names: raw.names, bindings: raw.bindings, ...(raw.reExports ? { reExports: raw.reExports } : {}) });
       }
     }
     result.set(path, {
@@ -299,6 +309,7 @@ interface RawImport {
   kind: EdgeKind;
   names: string[];
   bindings: ImportBinding[];
+  reExports?: ReExport[];
 }
 
 function collectImports(source: ts.SourceFile): RawImport[] {
@@ -344,7 +355,7 @@ function collectImports(source: ts.SourceFile): RawImport[] {
         !clause || ts.isNamespaceExport(clause)
           ? ["*"]
           : clause.elements.map((element) => (element.propertyName ?? element.name).text);
-      found.push({ specifier: statement.moduleSpecifier.text, kind: "re-export", names, bindings: [] });
+      found.push({ specifier: statement.moduleSpecifier.text, kind: "re-export", names, bindings: [], reExports: reExportsOf(clause) });
     } else if (
       ts.isImportEqualsDeclaration(statement) &&
       ts.isExternalModuleReference(statement.moduleReference) &&
@@ -357,6 +368,19 @@ function collectImports(source: ts.SourceFile): RawImport[] {
         // `import x = require("y")` binds the whole module, like a namespace import.
         bindings: [{ imported: "*", local: statement.name.text }],
       });
+    }
+  }
+
+  // `import { a } from "./a"; export { a as b };` passes `a` on as well.
+  for (const statement of source.statements) {
+    if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier || !statement.exportClause) continue;
+    if (!ts.isNamedExports(statement.exportClause)) continue;
+    for (const element of statement.exportClause.elements) {
+      const local = (element.propertyName ?? element.name).text;
+      for (const item of found) {
+        const binding = item.bindings.find((candidate) => candidate.local === local);
+        if (binding) (item.reExports ??= []).push({ imported: binding.imported, exported: element.name.text });
+      }
     }
   }
 
@@ -384,6 +408,12 @@ function collectImports(source: ts.SourceFile): RawImport[] {
   return found;
 }
 
+function reExportsOf(clause: ts.ExportDeclaration["exportClause"]): ReExport[] {
+  if (!clause) return [{ imported: "*", exported: "*" }];
+  if (ts.isNamespaceExport(clause)) return [{ imported: "*", exported: clause.name.text }];
+  return clause.elements.map((element) => ({ imported: (element.propertyName ?? element.name).text, exported: element.name.text }));
+}
+
 function resolveImport(specifier: string, from: string, config: ProjectConfig, fs: VirtualFs): string | undefined {
   const { resolvedModule } = ts.resolveModuleName(specifier, toAbs(from), config.options, fs, config.cache);
   if (resolvedModule && !resolvedModule.isExternalLibraryImport) {
@@ -408,8 +438,9 @@ function mergeImports(imports: readonly ImportRef[]): ImportRef[] {
       for (const binding of item.bindings) {
         if (!existing.bindings.some((known) => known.local === binding.local)) existing.bindings.push(binding);
       }
+      if (item.reExports) existing.reExports = [...(existing.reExports ?? []), ...item.reExports];
     } else {
-      merged.set(key, { to: item.to, kind: item.kind, names: [...item.names], bindings: [...item.bindings] });
+      merged.set(key, { to: item.to, kind: item.kind, names: [...item.names], bindings: [...item.bindings], ...(item.reExports ? { reExports: [...item.reExports] } : {}) });
     }
   }
   return [...merged.values()]

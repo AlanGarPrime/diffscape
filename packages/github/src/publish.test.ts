@@ -84,7 +84,7 @@ describe("publishMap", () => {
   it("skips what is turned off", async () => {
     const { github, client } = setup();
     const report = await publishMap(client, map, target, { toolVersion: "1", comment: false, check: false, dataBranch: false });
-    expect(report).toEqual({ errors: [] });
+    expect(report).toEqual({ warnings: [], errors: [] });
     expect(github.calls).toEqual([]);
   });
 
