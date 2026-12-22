@@ -1,13 +1,13 @@
-// Files `pr-atlas init` writes into a project. The workflow is a copy of
-// templates/github/pr-atlas.yml at the repository root (a test keeps them equal); it is
+// Files `diffscape init` writes into a project. The workflow is a copy of
+// templates/github/diffscape.yml at the repository root (a test keeps them equal); it is
 // embedded because the published CLI ships only its dist folder.
 
-export const WORKFLOW_PATH = ".github/workflows/pr-atlas.yml";
-export const MODULES_README_PATH = ".pr-atlas/README.md";
+export const WORKFLOW_PATH = ".github/workflows/diffscape.yml";
+export const MODULES_README_PATH = ".diffscape/README.md";
 
-export const WORKFLOW_TEMPLATE = `# pr-atlas: a change map for every pull request.
-# Copy to .github/workflows/pr-atlas.yml in your repository.
-name: pr-atlas
+export const WORKFLOW_TEMPLATE = `# diffscape: a change map for every pull request.
+# Copy to .github/workflows/diffscape.yml in your repository.
+name: diffscape
 
 on:
   pull_request:
@@ -20,7 +20,7 @@ permissions:
   checks: write # the check run
 
 concurrency:
-  group: pr-atlas-\${{ github.event.pull_request.number }}
+  group: diffscape-\${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -32,14 +32,14 @@ jobs:
           fetch-depth: 0 # the merge base must be in the clone
 
       # v0 follows the latest 0.x release; pin a full version (e.g. @v0.1.0) for a frozen setup.
-      - uses: AlanGarPrime/pr-atlas@v0
+      - uses: AlanGarPrime/diffscape@v0
 `;
 
-export const MODULES_README = `# .pr-atlas
+export const MODULES_README = `# .diffscape
 
-Module descriptions for [pr-atlas](https://github.com/AlanGarPrime/pr-atlas). The change map of
+Module descriptions for [diffscape](https://github.com/AlanGarPrime/diffscape). The change map of
 every pull request shows which module each file belongs to, its comment lists the modules a
-pull request changes and new dependencies between them, and the \`pr-atlas:pr\` skill reads
+pull request changes and new dependencies between them, and the \`diffscape:pr\` skill reads
 these descriptions to group a pull request's changes.
 
 One file per module in \`modules/\`, named after its id:
@@ -63,7 +63,7 @@ change here should keep in mind.
 - The first paragraph of the description shows on the map, so make it say what the module
   is for.
 - Outside quotes, \` #\` starts a comment: quote a title that contains it (\`title: "Panel #2"\`).
-- Write the files by hand or with the \`pr-atlas:init\` and \`pr-atlas:describe\` skills of
-  Claude Code, and review them like code. \`pr-atlas modules\` checks them and lists the files
+- Write the files by hand or with the \`diffscape:init\` and \`diffscape:describe\` skills of
+  Claude Code, and review them like code. \`diffscape modules\` checks them and lists the files
   no module claims.
 `;

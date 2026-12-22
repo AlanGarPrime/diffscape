@@ -24,7 +24,7 @@ import {
   upsertIntentBlock,
   type PrIntent,
   type PrMap,
-} from "@pr-atlas/core";
+} from "@diffscape/core";
 import {
   DEFAULT_DATA_BRANCH,
   GitHubClient,
@@ -40,8 +40,8 @@ import {
   type PullRequestInfo,
   type PullRequestRef,
   type PublishTarget,
-} from "@pr-atlas/github";
-import { renderBrief, renderHtml, renderMermaidMarkdown, renderModuleReport, renderSummaryMarkdown } from "@pr-atlas/render";
+} from "@diffscape/github";
+import { renderBrief, renderHtml, renderMermaidMarkdown, renderModuleReport, renderSummaryMarkdown } from "@diffscape/render";
 import { MODULES_README, MODULES_README_PATH, WORKFLOW_PATH, WORKFLOW_TEMPLATE } from "./templates.js";
 
 export interface Io {
@@ -97,7 +97,7 @@ const COMMANDS: Command[] = [
     stage: 1,
     summary: "Build the change map of a pull request (base...head) as JSON",
     usage: [
-      "pr-atlas pr [--base <ref>] [--head <ref>] [options]",
+      "diffscape pr [--base <ref>] [--head <ref>] [options]",
       "",
       "  --base <ref>          Target branch (default: origin/HEAD, origin/main, main, master)",
       "  --head <ref>          Branch or commit with the changes (default: HEAD)",
@@ -108,7 +108,7 @@ const COMMANDS: Command[] = [
       "  --deps                Also show unchanged files that changed files import",
       "  --no-diffs            Leave out diffs, symbol diffs and usages (smaller map)",
       "  --max-diff-lines <n>  Diff lines kept in the whole map (default: 6000; 400 per file)",
-      "  --intent <file>       Review groups to show, from an intent file (see pr-atlas intent)",
+      "  --intent <file>       Review groups to show, from an intent file (see diffscape intent)",
       "  --repo <path>         Repository directory (default: current directory)",
       "  --out <file>          Write JSON to a file instead of stdout",
       "  --html <file>         Also write the interactive HTML map",
@@ -155,14 +155,14 @@ const COMMANDS: Command[] = [
           typeof values["impact-depth"] === "string" ? nonNegativeInt(values["impact-depth"], "--impact-depth") : 1,
         includeDependencies: values["deps"] === true,
         toolVersion: VERSION,
-        onWarning: (message) => io.err(`pr-atlas: warning: ${message}\n`),
+        onWarning: (message) => io.err(`diffscape: warning: ${message}\n`),
       });
       if (event) {
         // Show branch names rather than the SHAs the map was built from.
         map = { ...map, base: { ...map.base, ref: event.baseRef }, head: { ...map.head, ref: event.headRef } };
         const intent = applyIntent(map, event.body);
         map = intent.map;
-        if (intent.warning) io.err(`pr-atlas: ${intent.warning}\n`);
+        if (intent.warning) io.err(`diffscape: ${intent.warning}\n`);
       }
       if (typeof values["intent"] === "string") {
         const check = checkIntent(await readIntentFile(values["intent"], io), map);
@@ -179,7 +179,7 @@ const COMMANDS: Command[] = [
     stage: 1,
     summary: "Build the dependency graph of the whole project (unstable format)",
     usage: [
-      "pr-atlas index [--ref <ref>] [options]",
+      "diffscape index [--ref <ref>] [options]",
       "",
       "  --ref <ref>     Commit to index (default: HEAD)",
       "  --repo <path>   Repository directory (default: current directory)",
@@ -206,7 +206,7 @@ const COMMANDS: Command[] = [
     stage: 2,
     summary: "Render a change map as single-file HTML and a Mermaid preview",
     usage: [
-      "pr-atlas render <map.json | -> [options]",
+      "diffscape render <map.json | -> [options]",
       "",
       "  --out <file>       Write the HTML page to a file (default: stdout)",
       "  --mermaid <file>   Also write a Mermaid preview as a Markdown code block",
@@ -240,7 +240,7 @@ const COMMANDS: Command[] = [
     stage: 3,
     summary: "Publish a change map to its GitHub pull request: data branch, check run, comment",
     usage: [
-      "pr-atlas publish <map.json> [options]",
+      "diffscape publish <map.json> [options]",
       "",
       "Needs GITHUB_TOKEN in the environment (in Actions: env: GITHUB_TOKEN: ${{ github.token }})",
       "with contents, pull-requests and checks write permissions.",
@@ -272,7 +272,7 @@ const COMMANDS: Command[] = [
       const env = io.env ?? process.env;
       const event = typeof values["event"] === "string" ? await readEvent(values["event"]) : undefined;
       if (event?.fromFork) {
-        io.err("pr-atlas: pull request from a fork — the workflow token is read-only, nothing published.\n");
+        io.err("diffscape: pull request from a fork — the workflow token is read-only, nothing published.\n");
         return 0;
       }
 
@@ -304,10 +304,10 @@ const COMMANDS: Command[] = [
       if (!token) throw new Error("GITHUB_TOKEN is not set (in Actions: env: GITHUB_TOKEN: ${{ github.token }})");
       const report = await publishMap(githubClient(env, io, token), map, target, options);
 
-      if (report.data) io.err(`pr-atlas: wrote ${report.data.branch}:${report.data.path}${report.data.createdBranch ? " (created the branch)" : ""}\n`);
-      if (report.check) io.err(`pr-atlas: check run ${report.check.url}\n`);
-      if (report.comment) io.err(`pr-atlas: ${report.comment.action} comment ${report.comment.url}\n`);
-      for (const error of report.errors) io.err(`pr-atlas publish: ${error}\n`);
+      if (report.data) io.err(`diffscape: wrote ${report.data.branch}:${report.data.path}${report.data.createdBranch ? " (created the branch)" : ""}\n`);
+      if (report.check) io.err(`diffscape: check run ${report.check.url}\n`);
+      if (report.comment) io.err(`diffscape: ${report.comment.action} comment ${report.comment.url}\n`);
+      for (const error of report.errors) io.err(`diffscape publish: ${error}\n`);
 
       // In GitHub Actions: step outputs and the run's summary page.
       if (env["GITHUB_OUTPUT"]) {
@@ -328,10 +328,10 @@ const COMMANDS: Command[] = [
     stage: 4,
     summary: "Check review groups and put them into a PR description (the intent block)",
     usage: [
-      "pr-atlas intent check <intent.json | -> [options]   Check the groups against the PR's changes",
-      "pr-atlas intent block <intent.json | -> [options]   Print the block (or a whole description) to paste",
-      "pr-atlas intent write <intent.json | -> [--pr <n>]  Put the block into the PR description on GitHub",
-      "pr-atlas intent read [--pr <n>]                     Find the PR and print its intent as JSON",
+      "diffscape intent check <intent.json | -> [options]   Check the groups against the PR's changes",
+      "diffscape intent block <intent.json | -> [options]   Print the block (or a whole description) to paste",
+      "diffscape intent write <intent.json | -> [--pr <n>]  Put the block into the PR description on GitHub",
+      "diffscape intent read [--pr <n>]                     Find the PR and print its intent as JSON",
       "",
       'An intent file: { "schema": 1, "summary": "...", "groups": [',
       '  { "id": "engine-api", "title": "...", "rationale": "...", "files": ["src/a.ts"], "order": 1 } ] }',
@@ -375,11 +375,11 @@ const COMMANDS: Command[] = [
         if (!found) return 0;
         const intent = extractIntentBlock(found.pull.body);
         if (!intent) {
-          io.err("pr-atlas: it has no intent block yet\n");
+          io.err("diffscape: it has no intent block yet\n");
           return 0;
         }
         const blocks = countIntentBlocks(found.pull.body);
-        if (blocks > 1) io.err(`pr-atlas: warning: the description holds ${blocks} intent blocks; the last one counts\n`);
+        if (blocks > 1) io.err(`diffscape: warning: the description holds ${blocks} intent blocks; the last one counts\n`);
         await emit(json(intent, values), values, io);
         return 0;
       }
@@ -401,7 +401,7 @@ const COMMANDS: Command[] = [
         if (action === "write" && !secret) {
           throw new Error(
             "needs a GitHub token: set GITHUB_TOKEN or GH_TOKEN, or sign in with the GitHub CLI (gh auth login). " +
-              "Without one, `pr-atlas intent block --pr <n>` prints the description with the block put in, to paste.",
+              "Without one, `diffscape intent block --pr <n>` prints the description with the block put in, to paste.",
           );
         }
         const client = githubClient(env, io, secret);
@@ -446,7 +446,7 @@ const COMMANDS: Command[] = [
             : `${encodeIntentBlock(check.intent, { compact })}\n`;
         if (!values["compare-url"]) {
           if (target) {
-            io.err(`pr-atlas: this is the whole new description of ${target.found.pull.url}: replace the current one with it\n`);
+            io.err(`diffscape: this is the whole new description of ${target.found.pull.url}: replace the current one with it\n`);
           }
           await emit(body, values, io);
           return 0;
@@ -456,13 +456,13 @@ const COMMANDS: Command[] = [
         const head = typeof values["head"] === "string" ? await branchName(git, values["head"]) : await git.symbolicRef("HEAD");
         if (!head) throw new Error("HEAD is detached: pass --head <branch>");
         const pushed = (await git.refExists(`origin/${head}`)) && (await git.resolve(`origin/${head}`)) === map.head.sha;
-        if (!pushed) io.err(`pr-atlas: warning: push the branch first (git push -u origin ${head}); GitHub opens pull requests only for pushed branches\n`);
+        if (!pushed) io.err(`diffscape: warning: push the branch first (git push -u origin ${head}); GitHub opens pull requests only for pushed branches\n`);
         const url = compareUrl({ owner, repo, base, head, body, ...(env["GITHUB_SERVER_URL"] ? { serverUrl: env["GITHUB_SERVER_URL"] } : {}) });
         if (url.length > MAX_URL) {
           throw new Error(
             `the link would be ${url.length} characters, and GitHub fails on links much over ${MAX_URL}. ` +
               "Shorten the description or rationales, or open the pull request first and paste the output " +
-              "of `pr-atlas intent block` into its description.",
+              "of `diffscape intent block` into its description.",
           );
         }
         await emit(`${url}\n`, values, io);
@@ -473,11 +473,11 @@ const COMMANDS: Command[] = [
       const result = await writeIntent(target.client, target.found.ref, check.intent);
       if (result.pull.headSha !== map.head.sha) {
         io.err(
-          `pr-atlas: warning: the pull request is at ${result.pull.headSha.slice(0, 7)} but the groups were checked against ` +
+          `diffscape: warning: the pull request is at ${result.pull.headSha.slice(0, 7)} but the groups were checked against ` +
             `${map.head.sha.slice(0, 7)}; push your commits or check out the PR branch, then run this again\n`,
         );
       }
-      io.err(`pr-atlas: ${result.changed ? "wrote the intent block into" : "the intent block is already up to date in"} ${result.pull.url}\n`);
+      io.err(`diffscape: ${result.changed ? "wrote the intent block into" : "the intent block is already up to date in"} ${result.pull.url}\n`);
       io.out(`${result.pull.url}\n`);
       return 0;
     },
@@ -485,13 +485,13 @@ const COMMANDS: Command[] = [
   {
     name: "init",
     stage: 4,
-    summary: "Set up .pr-atlas/ (module descriptions) and the CI workflow in a project",
+    summary: "Set up .diffscape/ (module descriptions) and the CI workflow in a project",
     usage: [
-      "pr-atlas init [options]",
+      "diffscape init [options]",
       "",
       `Creates ${MODULES_README_PATH} (what the folder is and how to describe a module),`,
       `${MODULES_DIR}/ and ${WORKFLOW_PATH}. Existing files are kept unless --force.`,
-      "The modules themselves come next: the pr-atlas:init skill of Claude Code, or by hand.",
+      "The modules themselves come next: the diffscape:init skill of Claude Code, or by hand.",
       "",
       "  --repo <path>   Repository directory (default: current directory)",
       "  --no-workflow   Do not create the workflow",
@@ -524,8 +524,8 @@ const COMMANDS: Command[] = [
       io.out(
         [
           "",
-          `Next: describe the modules in ${MODULES_DIR}/<id>.md — run /pr-atlas:init in Claude Code,`,
-          `or write them by hand (see ${MODULES_README_PATH}) — then check them with \`pr-atlas modules\`.`,
+          `Next: describe the modules in ${MODULES_DIR}/<id>.md — run /diffscape:init in Claude Code,`,
+          `or write them by hand (see ${MODULES_README_PATH}) — then check them with \`diffscape modules\`.`,
           "",
         ].join("\n"),
       );
@@ -537,7 +537,7 @@ const COMMANDS: Command[] = [
     stage: 4,
     summary: "Check the module descriptions and show which files fall into which module",
     usage: [
-      "pr-atlas modules [options]",
+      "diffscape modules [options]",
       "",
       `Reads the module descriptions in ${MODULES_DIR}/ of the working tree (so new ones count`,
       "before they are committed) and assigns the files of a commit to them. Lists the files no",
@@ -571,7 +571,7 @@ const COMMANDS: Command[] = [
         io,
       );
       if (report.modules.length === 0 && report.problems.length === 0) {
-        io.err(`pr-atlas: no module descriptions yet in ${MODULES_DIR}/ (pr-atlas init, then /pr-atlas:init)\n`);
+        io.err(`diffscape: no module descriptions yet in ${MODULES_DIR}/ (diffscape init, then /diffscape:init)\n`);
       }
       return report.problems.length > 0 ? 1 : 0;
     },
@@ -602,15 +602,15 @@ export function usage(): string {
     return `  ${command.name.padEnd(width)}  ${command.summary}${note}`;
   });
   return [
-    `pr-atlas ${VERSION} — change maps for reviewing pull requests`,
+    `diffscape ${VERSION} — change maps for reviewing pull requests`,
     "",
-    "Usage: pr-atlas <command> [options]",
+    "Usage: diffscape <command> [options]",
     "",
     "Commands:",
     ...lines,
     "",
     "Options:",
-    "  -h, --help     Show help (also: pr-atlas <command> --help)",
+    "  -h, --help     Show help (also: diffscape <command> --help)",
     "  -v, --version  Show the version",
     "",
     `Writes PR maps in schema version ${PR_MAP_SCHEMA_VERSION}.`,
@@ -634,7 +634,7 @@ export async function run(argv: readonly string[], io: Io = processIo): Promise<
     return 1;
   }
   if (!command.run) {
-    io.err(`pr-atlas ${command.name} is not implemented yet (planned for stage ${command.stage}, see docs/design.md).\n`);
+    io.err(`diffscape ${command.name} is not implemented yet (planned for stage ${command.stage}, see docs/design.md).\n`);
     return 2;
   }
 
@@ -661,7 +661,7 @@ export async function run(argv: readonly string[], io: Io = processIo): Promise<
   try {
     return await command.run(values, positionals, io);
   } catch (error) {
-    io.err(`pr-atlas ${command.name}: ${(error as Error).message}\n`);
+    io.err(`diffscape ${command.name}: ${(error as Error).message}\n`);
     return 1;
   }
 }
@@ -679,7 +679,7 @@ async function emit(content: string, values: Values, io: Io): Promise<void> {
 async function writeOutput(file: string, content: string, io: Io): Promise<void> {
   const path = resolve(file);
   await writeFile(path, content, "utf8");
-  io.err(`pr-atlas: wrote ${path}\n`);
+  io.err(`diffscape: wrote ${path}\n`);
 }
 
 function parseMap(source: string, name: string): PrMap {
@@ -691,7 +691,7 @@ function parseMap(source: string, name: string): PrMap {
   }
   const map = data as Partial<PrMap> | null;
   if (map?.schema !== PR_MAP_SCHEMA_VERSION || !Array.isArray(map.files) || !Array.isArray(map.edges)) {
-    throw new Error(`${name} is not a pr-atlas map (schema ${PR_MAP_SCHEMA_VERSION}); create one with "pr-atlas pr"`);
+    throw new Error(`${name} is not a diffscape map (schema ${PR_MAP_SCHEMA_VERSION}); create one with "diffscape pr"`);
   }
   return { ...map, groups: map.groups ?? [] } as PrMap;
 }
@@ -753,8 +753,8 @@ async function readIntentFile(input: string, io: Io): Promise<PrIntent> {
 }
 
 function reportCheck(errors: readonly string[], warnings: readonly string[], io: Io): void {
-  for (const error of errors) io.err(`pr-atlas: error: ${error}\n`);
-  for (const warning of warnings) io.err(`pr-atlas: warning: ${warning}\n`);
+  for (const error of errors) io.err(`diffscape: error: ${error}\n`);
+  for (const warning of warnings) io.err(`diffscape: warning: ${warning}\n`);
 }
 
 function githubClient(env: Record<string, string | undefined>, io: Io, token: string | undefined): GitHubClient {
@@ -794,11 +794,11 @@ async function findPull(values: Values, git: Git, client: GitHubClient, io: Io):
     if (!branch) throw new Error("HEAD is detached: pass --pr <number>");
     pull = await findOpenPullRequest(client, repository, branch);
     if (!pull) {
-      io.err(`pr-atlas: no open pull request for branch ${branch} in ${repository.owner}/${repository.repo}\n`);
+      io.err(`diffscape: no open pull request for branch ${branch} in ${repository.owner}/${repository.repo}\n`);
       return undefined;
     }
   }
-  io.err(`pr-atlas: pull request #${pull.number} "${pull.title}" (${pull.baseRef} <- ${pull.headRef}) ${pull.url}\n`);
+  io.err(`diffscape: pull request #${pull.number} "${pull.title}" (${pull.baseRef} <- ${pull.headRef}) ${pull.url}\n`);
   return { ref: { ...repository, number: pull.number }, pull };
 }
 

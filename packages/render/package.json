@@ -1,7 +1,7 @@
 {
-  "name": "@pr-atlas/render",
+  "name": "@diffscape/render",
   "version": "0.3.0",
-  "description": "Renders pr-atlas change maps: interactive single-file HTML, browser viewer, Mermaid preview",
+  "description": "Renders diffscape change maps: interactive single-file HTML, browser viewer, Mermaid preview",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -23,7 +23,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "url": "git+https://github.com/AlanGarPrime/diffscape.git",
     "directory": "packages/render"
   },
   "scripts": {
@@ -31,7 +31,7 @@
     "bundle": "esbuild src/viewer/standalone.ts --bundle --format=iife --minify --target=es2022 --outfile=dist/viewer.bundle.js"
   },
   "dependencies": {
-    "@pr-atlas/core": "workspace:*"
+    "@diffscape/core": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

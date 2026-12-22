@@ -20,7 +20,7 @@ function event(overrides: { headRepo?: unknown; body?: unknown } = {}) {
 }
 
 describe("readPullRequestEvent", () => {
-  it("reads what pr-atlas needs", () => {
+  it("reads what diffscape needs", () => {
     expect(readPullRequestEvent(event())).toEqual({
       owner: "acme",
       repo: "app",

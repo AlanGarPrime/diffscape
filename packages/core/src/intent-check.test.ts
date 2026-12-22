@@ -6,7 +6,7 @@ import type { PrIntent, PrMap } from "./schema.js";
 const head = "1911357abcdef".padEnd(40, "0");
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "local" },
   base: { sha: "b".repeat(40) },
   head: { sha: head },

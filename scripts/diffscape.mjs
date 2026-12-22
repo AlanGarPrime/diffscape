@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Runs the pr-atlas CLI for the skills of the Claude Code plugin.
+// Runs the diffscape CLI for the skills of the Claude Code plugin.
 //
 // The plugin is this whole repository, so it carries the CLI's source but not a build of it.
 // Like the GitHub Action, it builds the CLI with pnpm the first time it is needed after an
 // install or an update (each version gets its own folder), then reuses the build.
 //
-// $PR_ATLAS_CLI, the path to a built cli.js, overrides all of this (for development).
+// $DIFFSCAPE_CLI, the path to a built cli.js, overrides all of this (for development).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
@@ -16,11 +16,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const builtCli = join(root, "packages", "cli", "dist", "cli.js");
 // The last file the build writes: if it exists, the build finished.
 const lastOutput = join(root, "packages", "render", "dist", "viewer.bundle.js");
-const lock = join(root, ".pr-atlas-build.lock");
+const lock = join(root, ".diffscape-build.lock");
 const STALE_LOCK_MS = 10 * 60 * 1000;
 
 function fail(message) {
-  process.stderr.write(`pr-atlas plugin: ${message}\n`);
+  process.stderr.write(`diffscape plugin: ${message}\n`);
   process.exit(1);
 }
 
@@ -41,7 +41,7 @@ function pnpm(args) {
   });
   if (result.error || result.status !== 0) {
     fail(
-      `"pnpm ${args.join(" ")}" failed in ${root}. pr-atlas needs Node.js 24+ and pnpm ` +
+      `"pnpm ${args.join(" ")}" failed in ${root}. diffscape needs Node.js 24+ and pnpm ` +
         "(https://pnpm.io/installation) to build itself on first use.",
     );
   }
@@ -61,7 +61,7 @@ function build() {
   }
   try {
     if (built()) return;
-    process.stderr.write("pr-atlas plugin: first run of this version, building the CLI with pnpm (about a minute)...\n");
+    process.stderr.write("diffscape plugin: first run of this version, building the CLI with pnpm (about a minute)...\n");
     pnpm(["install", "--frozen-lockfile"]);
     pnpm(["build"]);
     if (!built()) fail(`the build finished but ${builtCli} is missing`);
@@ -70,10 +70,10 @@ function build() {
   }
 }
 
-let cli = process.env.PR_ATLAS_CLI;
+let cli = process.env.DIFFSCAPE_CLI;
 if (cli) {
   cli = resolve(cli);
-  if (!existsSync(cli)) fail(`PR_ATLAS_CLI points to ${cli}, which does not exist`);
+  if (!existsSync(cli)) fail(`DIFFSCAPE_CLI points to ${cli}, which does not exist`);
 } else {
   if (!built()) build();
   cli = builtCli;

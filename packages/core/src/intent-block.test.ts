@@ -28,7 +28,7 @@ const intent: PrIntent = {
 describe("intent block", () => {
   it("round-trips through a PR description", () => {
     const body = upsertIntentBlock("## Summary\n\nSome text.", intent);
-    expect(body.startsWith("## Summary\n\nSome text.\n\n<!-- pr-atlas:intent\n")).toBe(true);
+    expect(body.startsWith("## Summary\n\nSome text.\n\n<!-- diffscape:intent\n")).toBe(true);
     expect(extractIntentBlock(body)).toEqual(intent);
   });
 
@@ -51,7 +51,7 @@ describe("intent block", () => {
     const first = upsertIntentBlock("Intro", intent);
     const updated: PrIntent = { ...intent, summary: "Second run $& $1" };
     const second = upsertIntentBlock(`${first}\nFooter`, updated);
-    expect(second.match(/pr-atlas:intent/g)).toHaveLength(1);
+    expect(second.match(/diffscape:intent/g)).toHaveLength(1);
     expect(second.startsWith("Intro\n\n")).toBe(true);
     expect(second.endsWith("Footer")).toBe(true);
     expect(extractIntentBlock(second)?.summary).toBe("Second run $& $1");
@@ -84,12 +84,12 @@ describe("intent block", () => {
   });
 
   it("reports a damaged block instead of ignoring it", () => {
-    expect(() => extractIntentBlock("<!-- pr-atlas:intent\n{ not json\n-->")).toThrow(IntentBlockError);
+    expect(() => extractIntentBlock("<!-- diffscape:intent\n{ not json\n-->")).toThrow(IntentBlockError);
     expect(() =>
-      extractIntentBlock('<!-- pr-atlas:intent\n{"schema": 2, "groups": []}\n-->'),
+      extractIntentBlock('<!-- diffscape:intent\n{"schema": 2, "groups": []}\n-->'),
     ).toThrow(/Unsupported intent schema/);
     expect(() =>
-      extractIntentBlock('<!-- pr-atlas:intent\n{"schema": 1, "groups": [{"id": "a", "title": "A", "files": [], "order": 0}]}\n-->'),
+      extractIntentBlock('<!-- diffscape:intent\n{"schema": 1, "groups": [{"id": "a", "title": "A", "files": [], "order": 0}]}\n-->'),
     ).toThrow(/order/);
   });
 });
@@ -97,7 +97,7 @@ describe("intent block", () => {
 describe("applyIntent", () => {
   const map: PrMap = {
     schema: 1,
-    tool: { name: "pr-atlas", version: "test" },
+    tool: { name: "diffscape", version: "test" },
     repo: { provider: "local" },
     base: { sha: "b".repeat(40) },
     head: { sha: "1911357abcdef".padEnd(40, "0") },
@@ -122,8 +122,8 @@ describe("applyIntent", () => {
 
   it("leaves the map alone without a block and warns about a damaged one", () => {
     expect(applyIntent(map, "No block here")).toEqual({ map });
-    const damaged = applyIntent(map, "<!-- pr-atlas:intent\n{ nope\n-->");
+    const damaged = applyIntent(map, "<!-- diffscape:intent\n{ nope\n-->");
     expect(damaged.map).toBe(map);
-    expect(damaged.warning).toMatch(/^Ignored the pr-atlas intent block: Intent block is not valid JSON/);
+    expect(damaged.warning).toMatch(/^Ignored the diffscape intent block: Intent block is not valid JSON/);
   });
 });

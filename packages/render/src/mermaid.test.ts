@@ -1,11 +1,11 @@
-import type { FileNode, PrMap } from "@pr-atlas/core";
+import type { FileNode, PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { renderMermaid, renderMermaidMarkdown } from "./mermaid.js";
 
 function map(files: FileNode[], edges: PrMap["edges"] = []): PrMap {
   return {
     schema: 1,
-    tool: { name: "pr-atlas", version: "test" },
+    tool: { name: "diffscape", version: "test" },
     repo: { provider: "local" },
     base: { sha: "b" },
     head: { sha: "a" },

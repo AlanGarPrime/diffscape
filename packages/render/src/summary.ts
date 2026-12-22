@@ -1,4 +1,4 @@
-import type { FileNode, PrMap } from "@pr-atlas/core";
+import type { FileNode, PrMap } from "@diffscape/core";
 import { renderMermaidMarkdown } from "./mermaid.js";
 import { crossModuleChanges, touchedModules } from "./modules.js";
 
@@ -61,7 +61,7 @@ export function statsLine(stats: MapStats): string {
  */
 export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}): string {
   const lines: string[] = [];
-  lines.push(`**pr-atlas** · ${statsLine(mapStats(map))}`);
+  lines.push(`**diffscape** · ${statsLine(mapStats(map))}`);
   if (map.summary) lines.push("", inline(map.summary));
   if (options.mapUrl) lines.push("", `[Open the interactive change map](${options.mapUrl})`);
 

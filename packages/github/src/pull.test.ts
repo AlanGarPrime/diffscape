@@ -1,4 +1,4 @@
-import { extractIntentBlock, type PrIntent } from "@pr-atlas/core";
+import { extractIntentBlock, type PrIntent } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { GitHubClient } from "./client.js";
 import { compareUrl, findOpenPullRequest, getPullRequest, writeIntent } from "./pull.js";
@@ -23,7 +23,7 @@ describe("pull requests", () => {
     const first = await writeIntent(client, ref, intent);
     expect(first.changed).toBe(true);
     const body = github.pulls.get(7)!.body!;
-    expect(body.startsWith("Adds gain.\r\n\r\nCloses #3\n\n<!-- pr-atlas:intent\n")).toBe(true);
+    expect(body.startsWith("Adds gain.\r\n\r\nCloses #3\n\n<!-- diffscape:intent\n")).toBe(true);
     expect(extractIntentBlock(body)).toEqual(intent);
 
     const again = await writeIntent(client, ref, intent);

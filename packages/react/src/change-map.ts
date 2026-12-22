@@ -1,6 +1,6 @@
 "use client";
-import type { PrMap } from "@pr-atlas/core";
-import { mountChangeMap, type ChangeMapHandle, type FileLinks, type Theme } from "@pr-atlas/render/viewer";
+import type { PrMap } from "@diffscape/core";
+import { mountChangeMap, type ChangeMapHandle, type FileLinks, type Theme } from "@diffscape/render/viewer";
 import { createElement, useEffect, useRef, type CSSProperties, type ReactElement } from "react";
 
 export interface ChangeMapProps {

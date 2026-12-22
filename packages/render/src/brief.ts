@@ -1,4 +1,4 @@
-import type { Edge, FileNode, FileStatus, PrMap } from "@pr-atlas/core";
+import type { Edge, FileNode, FileStatus, PrMap } from "@diffscape/core";
 import { crossModuleChanges, touchedModules } from "./modules.js";
 import { mapStats, statsLine } from "./summary.js";
 
@@ -12,7 +12,7 @@ const MARK: Record<FileStatus, string> = {
 };
 
 /**
- * The map as compact plain text for an agent (the `pr-atlas:pr` skill): every changed file
+ * The map as compact plain text for an agent (the `diffscape:pr` skill): every changed file
  * with its exported API changes, the dependencies the PR added or dropped, and the unchanged
  * files that use changed code. Much smaller than the JSON; diffs are left out — the agent
  * reads them with git when it needs them.
@@ -20,7 +20,7 @@ const MARK: Record<FileStatus, string> = {
 export function renderBrief(map: PrMap): string {
   const lines: string[] = [];
   const short = (sha: string): string => sha.slice(0, 7);
-  lines.push(`# pr-atlas brief`);
+  lines.push(`# diffscape brief`);
   lines.push(`base ${map.base.ref ?? "?"} @ ${short(map.base.sha)} (merge base) -> head ${map.head.ref ?? "?"} @ ${map.head.sha}`);
   if (map.pr) lines.push(`pull request #${map.pr.number}${map.pr.title ? `: ${map.pr.title}` : ""}`);
   lines.push(statsLine(mapStats(map)));
@@ -37,7 +37,7 @@ export function renderBrief(map: PrMap): string {
 
   const touched = touchedModules(map);
   if (touched.length > 0) {
-    lines.push("", "## Modules (from .pr-atlas/modules; [id] after a path)");
+    lines.push("", "## Modules (from .diffscape/modules; [id] after a path)");
     for (const touch of touched) {
       const description = touch.module.description ? `: ${touch.module.description}` : "";
       lines.push(`[${touch.module.id}] ${touch.module.title}, ${touch.changed} changed, ${touch.other} unchanged on the map${description}`);

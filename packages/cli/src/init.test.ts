@@ -25,9 +25,9 @@ afterEach(() => {
   fixture = undefined;
 });
 
-describe("pr-atlas init and modules", () => {
+describe("diffscape init and modules", () => {
   it("embeds the workflow template that templates/github holds", () => {
-    const file = readFileSync(new URL("../../../templates/github/pr-atlas.yml", import.meta.url), "utf8");
+    const file = readFileSync(new URL("../../../templates/github/diffscape.yml", import.meta.url), "utf8");
     expect(WORKFLOW_TEMPLATE).toBe(file.replace(/\r\n/g, "\n"));
   });
 
@@ -37,21 +37,21 @@ describe("pr-atlas init and modules", () => {
 
     const first = capture();
     expect(await run(["init", "--repo", join(fixture.dir, "src")], first)).toBe(0);
-    expect(first.stdout).toContain("created  .pr-atlas/README.md\n");
-    expect(first.stdout).toContain("created  .github/workflows/pr-atlas.yml\n");
-    expect(readFileSync(join(fixture.dir, ".pr-atlas/README.md"), "utf8")).toBe(MODULES_README);
-    expect(readFileSync(join(fixture.dir, ".github/workflows/pr-atlas.yml"), "utf8")).toBe(WORKFLOW_TEMPLATE);
-    expect(existsSync(join(fixture.dir, ".pr-atlas/modules"))).toBe(true);
+    expect(first.stdout).toContain("created  .diffscape/README.md\n");
+    expect(first.stdout).toContain("created  .github/workflows/diffscape.yml\n");
+    expect(readFileSync(join(fixture.dir, ".diffscape/README.md"), "utf8")).toBe(MODULES_README);
+    expect(readFileSync(join(fixture.dir, ".github/workflows/diffscape.yml"), "utf8")).toBe(WORKFLOW_TEMPLATE);
+    expect(existsSync(join(fixture.dir, ".diffscape/modules"))).toBe(true);
 
-    writeFileSync(join(fixture.dir, ".github/workflows/pr-atlas.yml"), "# mine\n");
+    writeFileSync(join(fixture.dir, ".github/workflows/diffscape.yml"), "# mine\n");
     const second = capture();
     expect(await run(["init", "--repo", fixture.dir], second)).toBe(0);
-    expect(second.stdout).toContain("kept     .github/workflows/pr-atlas.yml (exists; --force overwrites it)\n");
-    expect(readFileSync(join(fixture.dir, ".github/workflows/pr-atlas.yml"), "utf8")).toBe("# mine\n");
+    expect(second.stdout).toContain("kept     .github/workflows/diffscape.yml (exists; --force overwrites it)\n");
+    expect(readFileSync(join(fixture.dir, ".github/workflows/diffscape.yml"), "utf8")).toBe("# mine\n");
 
     const forced = capture();
     expect(await run(["init", "--repo", fixture.dir, "--force", "--no-workflow"], forced)).toBe(0);
-    expect(forced.stdout).toContain("replaced .pr-atlas/README.md\n");
+    expect(forced.stdout).toContain("replaced .diffscape/README.md\n");
     expect(forced.stdout).not.toContain("workflows");
   });
 
@@ -67,8 +67,8 @@ describe("pr-atlas init and modules", () => {
 
     // Written but not committed: still checked.
     fixture.write({
-      ".pr-atlas/modules/lib.md": "---\ntitle: Library\npaths: [src/lib/**]\n---\n",
-      ".pr-atlas/modules/ui.md": "---\ntitle: UI\npaths:\n  - src/ui/**\n---\n",
+      ".diffscape/modules/lib.md": "---\ntitle: Library\npaths: [src/lib/**]\n---\n",
+      ".diffscape/modules/ui.md": "---\ntitle: UI\npaths:\n  - src/ui/**\n---\n",
     });
     const written = capture();
     expect(await run(["modules", "--repo", fixture.dir, "--files"], written)).toBe(0);
@@ -88,9 +88,9 @@ describe("pr-atlas init and modules", () => {
     expect(await run(["modules", "--repo", fixture.dir, "--committed"], committed)).toBe(0);
     expect(committed.stdout).toContain("0 modules");
 
-    fixture.write({ ".pr-atlas/modules/bad.md": "no front matter\n" });
+    fixture.write({ ".diffscape/modules/bad.md": "no front matter\n" });
     const broken = capture();
     expect(await run(["modules", "--repo", fixture.dir], broken)).toBe(1);
-    expect(broken.stdout).toContain("! .pr-atlas/modules/bad.md: must start with a front matter line");
+    expect(broken.stdout).toContain("! .diffscape/modules/bad.md: must start with a front matter line");
   });
 });

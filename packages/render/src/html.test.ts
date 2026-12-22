@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { renderHtml } from "./html.js";
 import { computeLinks } from "./links.js";
@@ -7,7 +7,7 @@ import { computeLinks } from "./links.js";
 function sampleMap(overrides: Partial<PrMap> = {}): PrMap {
   return {
     schema: 1,
-    tool: { name: "pr-atlas", version: "test" },
+    tool: { name: "diffscape", version: "test" },
     repo: { provider: "github", owner: "acme", name: "app" },
     pr: { number: 12 },
     base: { ref: "main", sha: "b".repeat(40) },
@@ -25,7 +25,7 @@ function sampleMap(overrides: Partial<PrMap> = {}): PrMap {
 }
 
 function embeddedData(html: string): unknown {
-  const match = /<script type="application\/json" id="pr-atlas-data">([\s\S]*?)<\/script>/.exec(html);
+  const match = /<script type="application\/json" id="diffscape-data">([\s\S]*?)<\/script>/.exec(html);
   return JSON.parse(match![1]!);
 }
 
@@ -54,7 +54,7 @@ describe("renderHtml", () => {
 
   it("uses the bundled viewer by default", async () => {
     const html = await renderHtml(sampleMap());
-    expect(html).toContain("pr-atlas-data");
+    expect(html).toContain("diffscape-data");
     expect(html.length).toBeGreaterThan(5_000);
   });
 });

@@ -7,11 +7,11 @@ export default defineConfig({
   resolve: {
     // Tests run against workspace sources, so they do not need a build first.
     alias: {
-      "@pr-atlas/core": source("./packages/core/src/index.ts"),
+      "@diffscape/core": source("./packages/core/src/index.ts"),
       // Before the plain name: an alias matches prefixes, and the first match wins.
-      "@pr-atlas/render/viewer": source("./packages/render/src/viewer/mount.ts"),
-      "@pr-atlas/render": source("./packages/render/src/index.ts"),
-      "@pr-atlas/github": source("./packages/github/src/index.ts"),
+      "@diffscape/render/viewer": source("./packages/render/src/viewer/mount.ts"),
+      "@diffscape/render": source("./packages/render/src/index.ts"),
+      "@diffscape/github": source("./packages/github/src/index.ts"),
     },
   },
   test: {

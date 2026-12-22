@@ -1,4 +1,4 @@
-import type { Edge, ModuleReport, ModuleSummary, PrMap } from "@pr-atlas/core";
+import type { Edge, ModuleReport, ModuleSummary, PrMap } from "@diffscape/core";
 
 export interface ModuleTouch {
   module: ModuleSummary;
@@ -53,11 +53,11 @@ const LISTED_FOLDERS = 60;
 const LISTED_DEPENDENCIES = 40;
 const NAMES_PER_FOLDER = 6;
 
-/** `pr-atlas modules` output: plain text for people and agents. */
+/** `diffscape modules` output: plain text for people and agents. */
 export function renderModuleReport(report: ModuleReport, options: { files?: boolean; source?: string } = {}): string {
   const lines: string[] = [];
   const total = report.unassigned.length + report.modules.reduce((sum, entry) => sum + entry.files.length, 0);
-  lines.push("# pr-atlas modules");
+  lines.push("# diffscape modules");
   lines.push(`files at ${report.sha.slice(0, 7)}${options.source ? `, module descriptions from ${options.source}` : ""}`);
   lines.push(
     `${report.modules.length} ${report.modules.length === 1 ? "module" : "modules"} · ` +

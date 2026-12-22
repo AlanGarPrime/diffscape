@@ -1,11 +1,11 @@
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { renderBrief } from "./brief.js";
 import { renderSummaryMarkdown } from "./summary.js";
 
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "github", owner: "acme", name: "app" },
   pr: { number: 7, title: "Per-band gain" },
   base: { ref: "origin/main", sha: "b".repeat(40) },
@@ -41,7 +41,7 @@ describe("renderBrief", () => {
   it("lists changed files, changed dependencies, impacted files and groups as plain text", () => {
     expect(renderBrief(map)).toBe(
       [
-        "# pr-atlas brief",
+        "# diffscape brief",
         `base origin/main @ bbbbbbb (merge base) -> head HEAD @ ${"a".repeat(40)}`,
         "pull request #7: Per-band gain",
         "3 changed files · 2 impacted · 1 new dependency · 1 removed dependency · API changed in 1 file",

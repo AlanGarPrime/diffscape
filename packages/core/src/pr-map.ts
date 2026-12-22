@@ -83,7 +83,7 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
 
   const map: PrMap = {
     schema: PR_MAP_SCHEMA_VERSION,
-    tool: { name: "pr-atlas", version: options.toolVersion },
+    tool: { name: "diffscape", version: options.toolVersion },
     repo: parseRemote(remote),
     base: { ref: baseRef, sha: mergeBase },
     head: { ref: headRef, sha: headSha },

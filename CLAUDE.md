@@ -1,4 +1,4 @@
-# pr-atlas — project notes for Claude
+# diffscape — project notes for Claude
 
 Tool that attaches an interactive change map (file tree + dependency links + changed
 symbols + review order) to pull requests, to make large AI-written PRs reviewable.
@@ -34,12 +34,12 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   imports use `import type` (`verbatimModuleSyntax`), unused locals fail the build.
 - Test files (`*.test.ts`) sit next to the code and are excluded from `dist`.
 - The CLI uses `node:util` `parseArgs` — keep runtime dependencies minimal; every dependency
-  of `pr-atlas` lands in every project that installs it.
+  of `diffscape` lands in every project that installs it.
 - Analysis imports TypeScript 6 as `typescript6` (npm alias); the build uses TypeScript 7.
   Never `import ... from "typescript"` in package code: in a user's project that may resolve
   to their TypeScript 7, which has no compiler API.
 - Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
-  Two deliberate exceptions in the CLI: `pr-atlas init` writes files, and `pr-atlas modules`
+  Two deliberate exceptions in the CLI: `diffscape init` writes files, and `diffscape modules`
   reads module descriptions from the working tree so skills can check them before a commit.
   CLI tests always pass `--repo <fixture>`: a command run without it acts on this repository.
   Do not run git commands in parallel where one can fail early — on Windows a still-running
@@ -50,21 +50,21 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   come from other people's repositories. It lives in a shadow root; styles are in
   [styles.ts](packages/render/src/viewer/styles.ts) with light/dark CSS variables.
 - `packages/react` is browser code too: import only types from core (its code needs Node) and
-  values from `@pr-atlas/render/viewer`. React is a peer dependency. Test it like a consumer
+  values from `@diffscape/render/viewer`. React is a peer dependency. Test it like a consumer
   after changing exports: `pnpm pack` core, render and react into a small Vite app.
 - `packages/github` is the only code that talks to a code host. It uses the built-in `fetch`
   (no Octokit). Tests run against [FakeGitHub](packages/github/src/test-utils/fake-github.ts),
   an in-memory API; extend it when publishing uses a new endpoint. Tokens come only from the
   environment (`GITHUB_TOKEN`; `intent` also `GH_TOKEN`, then `gh auth token`), never from
   flags or files — they would end up in logs.
-- [action.yml](action.yml) is a composite action that builds pr-atlas from its own files and
+- [action.yml](action.yml) is a composite action that builds diffscape from its own files and
   runs the CLI; pass inputs to scripts through `env:`, never `${{ }}` inside `run:` (script
-  injection). The repo runs it on its own PRs ([.github/workflows/pr-atlas.yml](.github/workflows/pr-atlas.yml)),
+  injection). The repo runs it on its own PRs ([.github/workflows/diffscape.yml](.github/workflows/diffscape.yml)),
   so a PR here is a real test of the action.
 - The repository root is also the Claude Code plugin: [.claude-plugin/](.claude-plugin)
   (manifest + one-plugin marketplace), [skills/](skills) (one folder per skill, `SKILL.md`),
-  [scripts/pr-atlas.mjs](scripts/pr-atlas.mjs) (the launcher skills run; builds the CLI with
-  pnpm on first use of a plugin version, or uses `$PR_ATLAS_CLI`). Skills reference files as
+  [scripts/diffscape.mjs](scripts/diffscape.mjs) (the launcher skills run; builds the CLI with
+  pnpm on first use of a plugin version, or uses `$DIFFSCAPE_CLI`). Skills reference files as
   `${CLAUDE_PLUGIN_ROOT}/...` — Claude Code substitutes it in the Markdown, it is not an
   environment variable. This CLAUDE.md is not loaded for plugin users; put what they need
   into the skills. Check the manifests with `claude plugin validate .` (the CLAUDE.md warning
@@ -84,9 +84,9 @@ extension, embedded components, other people's skills):
 3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts). Skills of
    the plugin call them, and so may other people's skills: `pr --brief`'s text is for agents
    and may change, but the commands and flags may not.
-4. **Skill names and arguments** (`/pr-atlas:pr [pr-number] [--base] [--block]`,
-   `/pr-atlas:init`, `/pr-atlas:describe [module-id ...]`) — other skills call them.
-5. **Module description files** (`.pr-atlas/modules/<id>.md`: front matter `id`, `title`,
+4. **Skill names and arguments** (`/diffscape:pr [pr-number] [--base] [--block]`,
+   `/diffscape:init`, `/diffscape:describe [module-id ...]`) — other skills call them.
+5. **Module description files** (`.diffscape/modules/<id>.md`: front matter `id`, `title`,
    `paths` + Markdown) — [packages/core/src/modules.ts](packages/core/src/modules.ts). They live
    in other people's repositories; new front-matter keys must be optional, and the parser
    ignores keys it does not know.
@@ -109,8 +109,8 @@ Versioning with changesets: each user-visible change gets a `.changeset/*.md` fi
    update), build, test, open a PR.
 2. After the owner merges it: tag the merge commit `vX.Y.Z` and move the major tag `vX` to it
    (`git tag -f vX <sha>`, `git push origin vX.Y.Z`, `git push -f origin vX`). Projects use
-   `AlanGarPrime/pr-atlas@vX`, so moving `vX` is the moment a release reaches them — never
+   `AlanGarPrime/diffscape@vX`, so moving `vX` is the moment a release reaches them — never
    move it to untested code. Ask the owner before pushing tags.
-3. npm: `pnpm release` builds and publishes — not used yet; the scope
-   `@pr-atlas` belongs to someone else on npm, so the packages must be renamed first (see the
-   open questions in docs/design.md). Never install `@pr-atlas/*` from the registry.
+3. npm: `pnpm release` builds and publishes — not used yet. The owner
+   holds the npm org `diffscape`; signing in and confirming a publish are theirs to do. The
+   project was called pr-atlas until 0.3.0 (changelogs keep the old name).

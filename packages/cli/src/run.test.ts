@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { extractIntentBlock, upsertIntentBlock } from "@pr-atlas/core";
-import { COMMENT_MARKER } from "@pr-atlas/github";
+import { extractIntentBlock, upsertIntentBlock } from "@diffscape/core";
+import { COMMENT_MARKER } from "@diffscape/github";
 import { afterEach, describe, expect, it } from "vitest";
 import { GitFixture } from "../../core/src/test-utils/git-fixture.js";
 import { FakeGitHub } from "../../github/src/test-utils/fake-github.js";
@@ -27,11 +27,11 @@ afterEach(() => {
   fixture = undefined;
 });
 
-describe("pr-atlas CLI", () => {
+describe("diffscape CLI", () => {
   it("prints help and version", async () => {
     const io = capture();
     expect(await run([], io)).toBe(0);
-    expect(io.stdout).toContain("Usage: pr-atlas <command>");
+    expect(io.stdout).toContain("Usage: diffscape <command>");
     expect(io.stdout).toMatch(/^ {2}init {4}/m);
     expect(io.stdout).toMatch(/^ {2}modules /m);
     expect(io.stdout).not.toContain("not implemented");
@@ -74,7 +74,7 @@ describe("pr-atlas CLI", () => {
 
     const io = capture();
     expect(await run(["pr", "--repo", fixture.dir, "--base", "main", "--head", "feature", "--out", mapFile, "--html", pageFile], io)).toBe(0);
-    expect(readFileSync(pageFile, "utf8")).toContain('id="pr-atlas-data"');
+    expect(readFileSync(pageFile, "utf8")).toContain('id="diffscape-data"');
 
     const rendered = capture();
     expect(await run(["render", mapFile, "--mermaid", previewFile, "--title", "Demo"], rendered)).toBe(0);
@@ -178,7 +178,7 @@ describe("pr-atlas CLI", () => {
     writeFileSync(bogus, '{"hello": "world"}');
     const io = capture();
     expect(await run(["render", bogus], io)).toBe(1);
-    expect(io.stderr).toContain("is not a pr-atlas map");
+    expect(io.stderr).toContain("is not a diffscape map");
 
     const missing = capture();
     expect(await run(["render"], missing)).toBe(1);
@@ -209,13 +209,13 @@ describe("pr-atlas CLI", () => {
     const check = capture();
     expect(await run(["intent", "check", intentFile, "--repo", dir], check)).toBe(0);
     expect(check.stdout).toMatch(/^OK: 1 group covers 1 of 2 changed files \(origin\/HEAD @ \w{7} -> HEAD @ \w{7}\)\n$/);
-    expect(check.stderr).toBe("pr-atlas: warning: 1 changed file is in no group: src/c.ts\n");
+    expect(check.stderr).toBe("diffscape: warning: 1 changed file is in no group: src/c.ts\n");
 
     const badFile = join(dir, "bad-intent.json");
     writeFileSync(badFile, JSON.stringify({ groups: [{ id: "x", title: "X", files: ["nope.ts"], order: 1 }] }));
     const bad = capture();
     expect(await run(["intent", "check", badFile, "--repo", dir], bad)).toBe(1);
-    expect(bad.stderr).toContain(`pr-atlas: error: Group "x": not part of this pull request's map: nope.ts`);
+    expect(bad.stderr).toContain(`diffscape: error: Group "x": not part of this pull request's map: nope.ts`);
 
     const block = capture();
     block.stdin = async () => readFileSync(intentFile, "utf8");
@@ -231,14 +231,14 @@ describe("pr-atlas CLI", () => {
     writeFileSync(bodyFile, "Changes b and adds c.\n");
     const described = capture();
     expect(await run(["intent", "block", intentFile, "--repo", dir, "--body-file", bodyFile], described)).toBe(0);
-    expect(described.stdout.startsWith("Changes b and adds c.\n\n<!-- pr-atlas:intent\n")).toBe(true);
+    expect(described.stdout.startsWith("Changes b and adds c.\n\n<!-- diffscape:intent\n")).toBe(true);
 
     const unpushed = capture();
     expect(await run(["intent", "block", intentFile, "--repo", dir, "--compare-url"], unpushed)).toBe(0);
     expect(unpushed.stderr).toContain("push the branch first (git push -u origin feature)");
     const url = new URL(unpushed.stdout.trim());
     expect(`${url.origin}${url.pathname}`).toBe("https://github.com/acme/app/compare/main...feature");
-    expect(url.searchParams.get("body")).toMatch(/^<!-- pr-atlas:intent\n\{"schema":1,"headSha":"\w{40}","summary":/);
+    expect(url.searchParams.get("body")).toMatch(/^<!-- diffscape:intent\n\{"schema":1,"headSha":"\w{40}","summary":/);
     expect(extractIntentBlock(url.searchParams.get("body"))?.groups[0]?.id).toBe("b");
 
     // GitHub fails on links much over 6500 characters: refuse instead of printing one.
@@ -256,7 +256,7 @@ describe("pr-atlas CLI", () => {
 
     const brief = capture();
     expect(await run(["pr", "--repo", dir, "--brief", "--intent", intentFile], brief)).toBe(0);
-    expect(brief.stdout).toContain("# pr-atlas brief\n");
+    expect(brief.stdout).toContain("# diffscape brief\n");
     expect(brief.stdout).toContain("M src/b.ts +1 -1\n    export modified: variable b\n");
     expect(brief.stdout).toContain("1. [b] The value of b: src/b.ts\n");
     expect(brief.stderr).toContain("1 changed file is in no group: src/c.ts");
@@ -280,7 +280,7 @@ describe("pr-atlas CLI", () => {
     expect(write.stderr).toContain("wrote the intent block into https://github.example/acme/app/pull/12");
     expect(write.stdout).toBe("https://github.example/acme/app/pull/12\n");
     const body = github.pulls.get(12)!.body!;
-    expect(body.startsWith("Changes b.\n\n<!-- pr-atlas:intent")).toBe(true);
+    expect(body.startsWith("Changes b.\n\n<!-- diffscape:intent")).toBe(true);
     expect(extractIntentBlock(body)).toMatchObject({ headSha, groups: [{ id: "b" }] });
 
     // The signed-in GitHub CLI is the last resort; a PR at another commit gets a warning.
@@ -302,8 +302,8 @@ describe("pr-atlas CLI", () => {
     paste.fetch = github.fetch;
     expect(await run(["intent", "block", pasteFile, "--repo", dir, "--pr", "12"], paste)).toBe(0);
     expect(paste.stderr).toContain("this is the whole new description of https://github.example/acme/app/pull/12");
-    expect(paste.stdout.startsWith("Changes b.\n\n<!-- pr-atlas:intent\n")).toBe(true);
-    expect(paste.stdout.match(/pr-atlas:intent/g)).toHaveLength(1);
+    expect(paste.stdout.startsWith("Changes b.\n\n<!-- diffscape:intent\n")).toBe(true);
+    expect(paste.stdout.match(/diffscape:intent/g)).toHaveLength(1);
     expect(extractIntentBlock(paste.stdout)?.summary).toBe("Second run.");
     expect(github.calls.some((call) => call.startsWith("PATCH") && call.endsWith("/pulls/12"))).toBe(true);
     const patches = github.calls.filter((call) => call.startsWith("PATCH")).length;
@@ -328,12 +328,12 @@ describe("pr-atlas CLI", () => {
     none.fetch = github.fetch;
     expect(await run(["intent", "read", "--repo", dir], none)).toBe(0);
     expect(none.stdout).toBe("");
-    expect(none.stderr).toBe("pr-atlas: no open pull request for branch other in acme/app\n");
+    expect(none.stderr).toBe("diffscape: no open pull request for branch other in acme/app\n");
   });
 });
 
 function extractBlock(text: string): string {
-  return /<!-- pr-atlas:intent[\s\S]*?\n-->/.exec(text)![0];
+  return /<!-- diffscape:intent[\s\S]*?\n-->/.exec(text)![0];
 }
 
 /** A repository with a GitHub origin, a `feature` branch that changes b and adds c, and an intent for b. */

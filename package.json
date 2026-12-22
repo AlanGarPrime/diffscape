@@ -1,5 +1,5 @@
 {
-  "name": "pr-atlas-monorepo",
+  "name": "diffscape-monorepo",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b && pnpm --filter @pr-atlas/render run bundle",
+    "build": "tsc -b && pnpm --filter @diffscape/render run bundle",
     "clean": "tsc -b --clean",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",

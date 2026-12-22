@@ -1,7 +1,7 @@
 {
-  "name": "@pr-atlas/react",
+  "name": "@diffscape/react",
   "version": "0.3.0",
-  "description": "React component for pr-atlas change maps, with a loader for published maps",
+  "description": "React component for diffscape change maps, with a loader for published maps",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -17,15 +17,15 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "url": "git+https://github.com/AlanGarPrime/diffscape.git",
     "directory": "packages/react"
   },
   "scripts": {
     "build": "tsc -b"
   },
   "dependencies": {
-    "@pr-atlas/core": "workspace:*",
-    "@pr-atlas/render": "workspace:*"
+    "@diffscape/core": "workspace:*",
+    "@diffscape/render": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18"

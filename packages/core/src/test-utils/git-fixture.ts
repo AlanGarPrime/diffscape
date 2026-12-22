@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 /** A throwaway git repository in the temp folder, for tests. */
 export class GitFixture {
-  readonly dir = mkdtempSync(join(tmpdir(), "pr-atlas-test-"));
+  readonly dir = mkdtempSync(join(tmpdir(), "diffscape-test-"));
 
   constructor() {
     this.git("init", "-q", "-b", "main");

@@ -1,4 +1,4 @@
-import { upsertIntentBlock, type PrIntent } from "@pr-atlas/core";
+import { upsertIntentBlock, type PrIntent } from "@diffscape/core";
 import { encodePath, type GitHubClient } from "./client.js";
 
 export interface PullRequestRef {
@@ -70,7 +70,7 @@ export interface WriteIntentResult {
 
 /**
  * Puts the intent block into the PR description, replacing an earlier one and keeping the
- * rest of the text. GitHub then sends an `edited` event, and the pr-atlas workflow rebuilds
+ * rest of the text. GitHub then sends an `edited` event, and the diffscape workflow rebuilds
  * the map with the new groups.
  */
 export async function writeIntent(client: GitHubClient, ref: PullRequestRef, intent: PrIntent): Promise<WriteIntentResult> {

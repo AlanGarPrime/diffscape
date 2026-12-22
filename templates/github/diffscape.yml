@@ -1,6 +1,6 @@
-# pr-atlas: a change map for every pull request.
-# Copy to .github/workflows/pr-atlas.yml in your repository.
-name: pr-atlas
+# diffscape: a change map for every pull request.
+# Copy to .github/workflows/diffscape.yml in your repository.
+name: diffscape
 
 on:
   pull_request:
@@ -13,7 +13,7 @@ permissions:
   checks: write # the check run
 
 concurrency:
-  group: pr-atlas-${{ github.event.pull_request.number }}
+  group: diffscape-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -25,4 +25,4 @@ jobs:
           fetch-depth: 0 # the merge base must be in the clone
 
       # v0 follows the latest 0.x release; pin a full version (e.g. @v0.1.0) for a frozen setup.
-      - uses: AlanGarPrime/pr-atlas@v0
+      - uses: AlanGarPrime/diffscape@v0

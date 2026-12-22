@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { StrictMode, act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { ChangeMap, usePrMap, type MapSource } from "./index.js";
 
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "github", owner: "acme", name: "app" },
   pr: { number: 7 },
   base: { ref: "main", sha: "b".repeat(40) },
@@ -71,7 +71,7 @@ describe("usePrMap", () => {
     const node = (): ReactNode => createElement(Probe, { source: { owner: "acme", repo: "app", number: 7, token: "t", fetch: fake } });
     await render(node());
     expect(container.textContent).toBe("7");
-    expect(calls[0]).toEqual({ url: "https://api.github.com/repos/acme/app/contents/prs/7.json?ref=pr-atlas-data", auth: "Bearer t" });
+    expect(calls[0]).toEqual({ url: "https://api.github.com/repos/acme/app/contents/prs/7.json?ref=diffscape-data", auth: "Bearer t" });
     const before = calls.length;
     await render(node());
     expect(calls).toHaveLength(before);

@@ -1,4 +1,4 @@
-import type { FileNode, FileStatus } from "@pr-atlas/core";
+import type { FileNode, FileStatus } from "@diffscape/core";
 
 export interface TreeFolder {
   kind: "folder";

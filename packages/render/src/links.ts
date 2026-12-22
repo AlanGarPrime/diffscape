@@ -1,4 +1,4 @@
-import type { FileStatus, PrMap } from "@pr-atlas/core";
+import type { FileStatus, PrMap } from "@diffscape/core";
 import type { FileLinks } from "./model.js";
 import { sha256 } from "./sha256.js";
 

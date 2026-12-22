@@ -1,6 +1,6 @@
 "use client";
-import type { PrMap } from "@pr-atlas/core";
-import { loadPrMap, type MapSource } from "@pr-atlas/render/viewer";
+import type { PrMap } from "@diffscape/core";
+import { loadPrMap, type MapSource } from "@diffscape/render/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type PrMapState =
