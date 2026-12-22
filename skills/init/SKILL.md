@@ -52,8 +52,10 @@ UI", "Preset import and export". Usually it is a folder or a few related folders
 - `title`: a short noun phrase.
 - Description: the first paragraph (1–2 sentences) says what the module is for; it shows on
   the map. Then, in 5–15 lines: the key files and exports; how it connects to other modules
-  (the import counts help); the invariants and pitfalls a reviewer must check, taken from
-  the project's docs and code comments; what usually changes here. Facts only: when you are
+  (the import counts help); what usually changes here. End with a `## Review checks` list:
+  the invariants and pitfalls of this module, one per entry, taken from the project's docs
+  and code comments. The map shows that list next to the module's changed files, so write
+  entries a reviewer can verify, and only ones that are easy to break (at most 8). Facts only: when you are
   unsure what something is for, say so.
 - Write in the language of the project's docs; English when unsure.
 
@@ -72,6 +74,10 @@ paths:
 Owns the single AudioContext and every audio node; the UI talks to it only through ...
 
 Key files: ...
+
+## Review checks
+
+- Nodes are created once per context; effects re-route, they never rebuild nodes.
 ```
 
 Run `diffscape modules` and fix what it reports until there are no problems, no patterns that

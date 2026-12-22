@@ -1,5 +1,5 @@
 import type { Git } from "./git.js";
-import type { ModuleSummary } from "./schema.js";
+import type { ModuleDefinition, ModuleSummary } from "@diffscape/schema";
 
 /**
  * Module descriptions live in the project repository, one Markdown file per module:
@@ -22,18 +22,9 @@ export const MODULES_DIR = ".diffscape/modules";
 
 /** Longest module description kept in a map (the files themselves may say more). */
 const MAX_SUMMARY = 400;
+const MAX_CHECKS = 8;
+const MAX_CHECK = 300;
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
-
-export interface ModuleDefinition {
-  id: string;
-  title: string;
-  /** Glob patterns, repository-relative. */
-  paths: string[];
-  /** The Markdown after the front matter. */
-  description: string;
-  /** The file it came from. */
-  source: string;
-}
 
 export class ModuleFileError extends Error {
   override name = "ModuleFileError";
@@ -185,14 +176,47 @@ export class ModuleIndex {
   }
 }
 
-/** What a map says about a module: its title and the start of its description. */
+const CHECKS_HEADING = /^(?:#{1,6}\s+(?:review )?checks|(?:#{1,6}\s+)?what a reviewer must check)\s*(?::\s*(.*))?$/i;
+
+/**
+ * The review checks of a description: the list under a `## Review checks` heading (or the
+ * line "What a reviewer must check:"), or the text after that colon when there is no list.
+ */
+function moduleChecks(description: string): string[] {
+  const lines = description.split(/\r?\n/);
+  const start = lines.findIndex((line) => CHECKS_HEADING.test(line.trim()));
+  if (start < 0) return [];
+  const checks: string[] = [];
+  const inline = CHECKS_HEADING.exec(lines[start]!.trim())?.[1];
+  if (inline) checks.push(inline);
+  let gap = false;
+  for (const line of lines.slice(start + 1)) {
+    const item = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (item) checks.push(item[1]!);
+    else if (line.trim() === "") {
+      if (inline) break;
+      gap = true;
+      continue;
+    } else if (gap || checks.length === 0 || /^#{1,6}\s/.test(line)) break;
+    // A line right after an entry continues it.
+    else checks[checks.length - 1] += ` ${line.trim()}`;
+    gap = false;
+  }
+  return checks.slice(0, MAX_CHECKS).map((check) => shorten(check.trim(), MAX_CHECK));
+}
+
+/** What a map says about a module: its title, the start of its description and its checks. */
 export function moduleSummary(module: ModuleDefinition): ModuleSummary {
   const summary: ModuleSummary = { id: module.id, title: module.title };
   const paragraph = module.description.split(/\r?\n\s*\r?\n/)[0]?.replace(/\s+/g, " ").trim() ?? "";
-  if (paragraph !== "") {
-    summary.description = paragraph.length > MAX_SUMMARY ? `${paragraph.slice(0, MAX_SUMMARY - 1).trimEnd()}…` : paragraph;
-  }
+  if (paragraph !== "") summary.description = shorten(paragraph, MAX_SUMMARY);
+  const checks = moduleChecks(module.description);
+  if (checks.length > 0) summary.checks = checks;
   return summary;
+}
+
+function shorten(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 /**

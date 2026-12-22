@@ -1,4 +1,4 @@
-import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup } from "./schema.js";
+import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup, type RiskLevel } from "./types.js";
 
 /**
  * The intent block is an HTML comment in the PR description. GitHub, GitLab and Bitbucket
@@ -11,6 +11,8 @@ import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup } fr
  */
 const MARKER = "diffscape:intent";
 const BLOCK_RE = /<!--[ \t]*diffscape:intent[ \t]*\r?\n([\s\S]*?)\r?\n-->/g;
+
+const RISKS: readonly RiskLevel[] = ["low", "medium", "high"];
 
 export class IntentBlockError extends Error {
   override name = "IntentBlockError";
@@ -91,9 +93,15 @@ export function applyIntent(map: PrMap, body: string | null | undefined): { map:
   return { map: applyIntentData(map, intent) };
 }
 
-/** Copies the review groups and summary of an intent into a map. */
+/** Copies the review groups, file notes and summary of an intent into a map. */
 export function applyIntentData(map: PrMap, intent: PrIntent): PrMap {
   const result: PrMap = { ...map, groups: [...intent.groups].sort((a, b) => a.order - b.order) };
+  const notes = new Map((intent.notes ?? []).map((note) => [note.file, note.text]));
+  result.files = map.files.map((file) => {
+    const { note: _old, ...rest } = file;
+    const note = notes.get(file.path);
+    return note === undefined ? rest : { ...rest, note };
+  });
   delete result.summary;
   delete result.intentStale;
   if (intent.summary) result.summary = intent.summary;
@@ -118,13 +126,23 @@ export function parseIntent(data: unknown): PrIntent {
   };
   if (typeof data["headSha"] === "string") intent.headSha = data["headSha"];
   if (typeof data["summary"] === "string") intent.summary = data["summary"];
+  if (data["notes"] !== undefined) {
+    if (!Array.isArray(data["notes"])) throw new IntentBlockError("Intent `notes` must be an array");
+    intent.notes = data["notes"].map((note, index) => {
+      const { file, text } = isRecord(note) ? note : {};
+      if (typeof file !== "string" || typeof text !== "string" || text.trim() === "") {
+        throw new IntentBlockError(`Intent note #${index + 1}: \`file\` and \`text\` are required`);
+      }
+      return { file, text: text.trim() };
+    });
+  }
   return intent;
 }
 
 function parseGroup(data: unknown, index: number): ReviewGroup {
   const where = `Intent group #${index + 1}`;
   if (!isRecord(data)) throw new IntentBlockError(`${where} must be an object`);
-  const { id, title, rationale, files, order } = data;
+  const { id, title, rationale, files, order, risk, checks } = data;
   if (typeof id !== "string" || id === "") throw new IntentBlockError(`${where}: \`id\` is required`);
   if (typeof title !== "string") throw new IntentBlockError(`${where}: \`title\` is required`);
   if (!Array.isArray(files) || !files.every((file) => typeof file === "string")) {
@@ -135,6 +153,16 @@ function parseGroup(data: unknown, index: number): ReviewGroup {
   }
   const group: ReviewGroup = { id, title, files, order };
   if (typeof rationale === "string") group.rationale = rationale;
+  if (risk !== undefined) {
+    if (!RISKS.includes(risk as RiskLevel)) throw new IntentBlockError(`${where}: \`risk\` must be ${RISKS.join(", ")}`);
+    group.risk = risk as RiskLevel;
+  }
+  if (checks !== undefined) {
+    if (!Array.isArray(checks) || !checks.every((check) => typeof check === "string")) {
+      throw new IntentBlockError(`${where}: \`checks\` must be an array of texts`);
+    }
+    if (checks.length > 0) group.checks = checks;
+  }
   return group;
 }
 

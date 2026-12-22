@@ -1,8 +1,8 @@
 # @diffscape/core
 
-Data contracts and analysis engine: the types of the change map (`PrMap`), `buildPrMap` and
-`buildProjectIndex` (TypeScript and JavaScript, read from git), the intent block of pull
-request descriptions and the module descriptions. Runs in Node.js; browsers use its types only.
+Analysis engine: `buildPrMap` and `buildProjectIndex` (TypeScript and JavaScript, read from
+git) and the module descriptions. Runs in Node.js. The map's types and queries are in
+`@diffscape/schema`, which browsers can use; this package re-exports them.
 
 ```ts
 import { buildPrMap } from "@diffscape/core";

@@ -1,5 +1,5 @@
 "use client";
-import type { PrMap } from "@diffscape/core";
+import type { PrMap } from "@diffscape/schema";
 import { mountChangeMap, type ChangeMapHandle, type FileLinks, type Theme } from "@diffscape/render/viewer";
 import { createElement, useEffect, useRef, type CSSProperties, type ReactElement } from "react";
 

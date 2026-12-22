@@ -1,4 +1,4 @@
-import type { PrMap } from "./schema.js";
+import type { PrMap } from "@diffscape/schema";
 
 const PUBLIC_HOSTS = new Set(["github.com", "ssh.github.com", "gitlab.com", "altssh.gitlab.com", "bitbucket.org", "altssh.bitbucket.org"]);
 

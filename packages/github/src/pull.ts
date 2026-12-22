@@ -1,4 +1,4 @@
-import { upsertIntentBlock, type PrIntent } from "@diffscape/core";
+import { upsertIntentBlock, type PrIntent } from "@diffscape/schema";
 import { encodePath, type GitHubClient } from "./client.js";
 
 export interface PullRequestRef {

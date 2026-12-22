@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import type { PrMap } from "@diffscape/core";
+import { computeLinks, type PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { renderHtml } from "./html.js";
-import { computeLinks } from "./links.js";
 
 function sampleMap(overrides: Partial<PrMap> = {}): PrMap {
   return {
@@ -34,7 +33,7 @@ describe("renderHtml", () => {
     const map = sampleMap();
     const html = await renderHtml(map, { viewerScript: "window.viewerLoaded = true;" });
     expect(html.startsWith("<!doctype html>")).toBe(true);
-    expect(html).toContain("<title>PR #12 · app · change map</title>");
+    expect(html).toContain("<title>acme/app · PR #12 · change map</title>");
     expect(html).toContain("<script>window.viewerLoaded = true;</script>");
     expect(embeddedData(html)).toMatchObject({ map, links: computeLinks(map) });
   });

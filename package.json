@@ -9,13 +9,13 @@
   },
   "scripts": {
     "build": "tsc -b && pnpm --filter @diffscape/render run bundle",
-    "clean": "tsc -b --clean",
+    "clean": "node scripts/clean.mjs",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "changeset": "changeset",
     "release:version": "changeset version && node scripts/sync-plugin-version.mjs",
-    "release": "pnpm build && changeset publish"
+    "release": "pnpm run clean && pnpm build && changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",

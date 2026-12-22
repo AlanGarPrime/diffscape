@@ -1,5 +1,5 @@
 "use client";
-import type { PrMap } from "@diffscape/core";
+import type { PrMap } from "@diffscape/schema";
 import { loadPrMap, type MapSource } from "@diffscape/render/viewer";
 import { useCallback, useEffect, useRef, useState } from "react";
 

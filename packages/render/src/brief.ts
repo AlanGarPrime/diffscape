@@ -1,6 +1,4 @@
-import type { Edge, FileNode, FileStatus, PrMap } from "@diffscape/core";
-import { crossModuleChanges, touchedModules } from "./modules.js";
-import { mapStats, statsLine } from "./summary.js";
+import { isChanged, mapStats, reviewOrder, reviewSignals, statsLine, touchedModules, type Edge, type FileNode, type FileStatus, type PrMap } from "@diffscape/schema";
 
 const MARK: Record<FileStatus, string> = {
   added: "A",
@@ -25,7 +23,7 @@ export function renderBrief(map: PrMap): string {
   if (map.pr) lines.push(`pull request #${map.pr.number}${map.pr.title ? `: ${map.pr.title}` : ""}`);
   lines.push(statsLine(mapStats(map)));
 
-  const changed = map.files.filter((file) => isChange(file.status));
+  const changed = map.files.filter((file) => isChanged(file.status));
   lines.push("", `## Changed files (${changed.length})`, "A added, M modified, R renamed, D deleted; +/- lines");
   for (const file of changed) {
     const counts = file.additions !== undefined || file.deletions !== undefined ? ` +${file.additions ?? 0} -${file.deletions ?? 0}` : "";
@@ -41,6 +39,7 @@ export function renderBrief(map: PrMap): string {
     for (const touch of touched) {
       const description = touch.module.description ? `: ${touch.module.description}` : "";
       lines.push(`[${touch.module.id}] ${touch.module.title}, ${touch.changed} changed, ${touch.other} unchanged on the map${description}`);
+      for (const check of touch.changed > 0 ? (touch.module.checks ?? []) : []) lines.push(`    check: ${check}`);
     }
     const unassigned = changed.filter((file) => file.module === undefined).length;
     if (unassigned > 0) lines.push(`${unassigned} changed ${unassigned === 1 ? "file belongs" : "files belong"} to no module`);
@@ -52,8 +51,12 @@ export function renderBrief(map: PrMap): string {
     lines.push("", "## Dependencies the PR changed (in files that existed before)");
     for (const edge of added) lines.push(`+ ${edgeText(edge)}`);
     for (const edge of removed) lines.push(`- ${edgeText(edge)}`);
-    for (const { from, to } of crossModuleChanges(map, "added")) lines.push(`new between modules: ${from.id} -> ${to.id}`);
-    for (const { from, to } of crossModuleChanges(map, "removed")) lines.push(`dropped between modules: ${from.id} -> ${to.id}`);
+  }
+
+  const signals = reviewSignals(map);
+  if (signals.length > 0) {
+    lines.push("", "## Signals (found in the code; confirm them, then use them for risk and checks)");
+    for (const signal of signals) lines.push(`${signal.level === "risk" ? "!" : "-"} ${signal.path}: ${signal.text}`);
   }
 
   const impacted = map.files.filter((file) => file.status === "impacted");
@@ -73,7 +76,7 @@ export function renderBrief(map: PrMap): string {
 
   if (map.groups.length > 0) {
     lines.push("", `## Current review groups${map.intentStale ? " (written for an older commit)" : ""}`);
-    for (const group of [...map.groups].sort((a, b) => a.order - b.order)) {
+    for (const group of reviewOrder(map)) {
       lines.push(`${group.order}. [${group.id}] ${group.title}: ${group.files.join(", ")}`);
     }
   }
@@ -97,8 +100,4 @@ function edgeText(edge: Edge): string {
   const names = edge.names?.length ? ` {${edge.names.join(", ")}}` : "";
   const kind = edge.kind === "import" ? "" : ` [${edge.kind}]`;
   return `${edge.from} -> ${edge.to}${names}${kind}`;
-}
-
-function isChange(status: FileStatus): boolean {
-  return status !== "impacted" && status !== "context";
 }

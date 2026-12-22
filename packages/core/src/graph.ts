@@ -1,5 +1,5 @@
 import { Git } from "./git.js";
-import type { Edge, ProjectIndex } from "./schema.js";
+import type { Edge, ProjectIndex } from "@diffscape/schema";
 import { loadSnapshot, type Snapshot } from "./snapshot.js";
 import { analyzeTypeScript, languageOf, needsContent, type FileAnalysis } from "./typescript/analyze.js";
 

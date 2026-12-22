@@ -1,4 +1,4 @@
-import type { FileNode, PrMap } from "@diffscape/core";
+import type { FileNode, PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { renderMermaid, renderMermaidMarkdown } from "./mermaid.js";
 

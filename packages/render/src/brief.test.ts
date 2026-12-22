@@ -1,4 +1,4 @@
-import type { PrMap } from "@diffscape/core";
+import type { PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { renderBrief } from "./brief.js";
 import { renderSummaryMarkdown } from "./summary.js";

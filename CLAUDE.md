@@ -49,8 +49,11 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   viewer builds DOM with `textContent`/`setAttribute`, never `innerHTML`: paths and titles
   come from other people's repositories. It lives in a shadow root; styles are in
   [styles.ts](packages/render/src/viewer/styles.ts) with light/dark CSS variables.
-- `packages/react` is browser code too: import only types from core (its code needs Node) and
-  values from `@diffscape/render/viewer`. React is a peer dependency. Test it like a consumer
+- `packages/schema` has no dependencies and runs everywhere. A rule about the map's data (what
+  counts as changed, wording of signals, links, titles) goes there once; viewers only draw.
+  render, github and react never import `@diffscape/core`: it would bring TypeScript along.
+- `packages/react` is browser code too: import from `@diffscape/schema` and
+  `@diffscape/render/viewer` only. React is a peer dependency. Test it like a consumer
   after changing exports: `pnpm pack` core, render and react into a small Vite app.
 - `packages/github` is the only code that talks to a code host. It uses the built-in `fetch`
   (no Octokit). Tests run against [FakeGitHub](packages/github/src/test-utils/fake-github.ts),
@@ -79,8 +82,8 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 All five are read or written by code we do not control at runtime (CI of other repos, the browser
 extension, embedded components, other people's skills):
 
-1. **PR map JSON** (`PrMap`, `schema: 1`) — [packages/core/src/schema.ts](packages/core/src/schema.ts).
-2. **Intent block** in the PR description — [packages/core/src/intent-block.ts](packages/core/src/intent-block.ts).
+1. **PR map JSON** (`PrMap`, `schema: 1`) — [packages/schema/src/types.ts](packages/schema/src/types.ts).
+2. **Intent block** in the PR description — [packages/schema/src/intent-block.ts](packages/schema/src/intent-block.ts).
 3. **CLI commands and flags** — [packages/cli/src/run.ts](packages/cli/src/run.ts). Skills of
    the plugin call them, and so may other people's skills: `pr --brief`'s text is for agents
    and may change, but the commands and flags may not.

@@ -81,10 +81,17 @@ ${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `.pa-mdot.m${n} { background: var(--m${n})
 .pa-panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
 .pa-panel p { margin: 4px 0; }
 .pa-panel ul, .pa-panel ol { margin: 0; padding-left: 18px; }
-.pa-panel li { margin: 2px 0; word-break: break-all; }
+.pa-panel li { margin: 2px 0; overflow-wrap: anywhere; }
 .pa-path { color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
 .pa-hint { color: var(--muted); }
 .pa-module { margin-bottom: 2px; }
+.pa-note { border-left: 3px solid var(--focus); padding: 2px 0 2px 9px; }
+.pa-checks summary { cursor: pointer; color: var(--focus); }
+.pa-panel .pa-signals { list-style: none; padding: 0; }
+.pa-panel .pa-signals li { border-left: 3px solid var(--border); padding: 1px 0 1px 9px; margin: 6px 0; word-break: break-word; }
+.pa-panel .pa-signals li.risk { border-color: var(--deleted); }
+.pa-tag.risk-high { color: var(--deleted); border-color: var(--deleted); }
+.pa-tag.risk-medium { color: var(--api); border-color: var(--api); }
 .pa-links { display: flex; gap: 10px; margin-top: 6px; }
 .pa-links a { color: var(--focus); }
 .pa-link { color: var(--focus); cursor: pointer; background: none; border: 0; padding: 0; font: inherit; text-align: left; }
@@ -97,6 +104,7 @@ ${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `.pa-mdot.m${n} { background: var(--m${n})
 .pa-kind { color: var(--muted); font-size: 11px; }
 .pa-group { cursor: pointer; padding: 4px 6px; border-radius: 6px; }
 .pa-group:hover, .pa-group.active { background: var(--bg); }
+.pa-group.active { cursor: default; }
 .pa-group small { display: block; color: var(--muted); }
 
 svg.pa-map { display: block; }
@@ -122,6 +130,9 @@ svg.pa-map .add { fill: var(--added); font-size: 11.5px; }
 svg.pa-map .del { fill: var(--deleted); font-size: 11.5px; }
 .api rect { fill: var(--api-bg); stroke: var(--api); }
 svg.pa-map .api text { fill: var(--api); font-size: 10px; font-weight: 600; }
+.mark circle { fill: var(--focus); }
+.mark.risk circle { fill: var(--deleted); }
+svg.pa-map .mark text { fill: var(--bg); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
 .group-badge circle { fill: var(--fg); }
 svg.pa-map .group-badge text { fill: var(--bg); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
 .arc { fill: none; stroke: var(--arc); stroke-width: 1.25; opacity: .85; }

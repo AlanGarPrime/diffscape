@@ -31,7 +31,7 @@
     "bundle": "esbuild src/viewer/standalone.ts --bundle --format=iife --minify --target=es2022 --outfile=dist/viewer.bundle.js"
   },
   "dependencies": {
-    "@diffscape/core": "workspace:*"
+    "@diffscape/schema": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

@@ -1,4 +1,4 @@
-import type { PrMap } from "@diffscape/core";
+import type { PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { GitHubClient } from "./client.js";
 import { annotations, COMMENT_MARKER, publishMap, type PublishTarget } from "./publish.js";
@@ -36,6 +36,26 @@ function setup(): { github: FakeGitHub; client: GitHubClient } {
   const github = new FakeGitHub();
   return { github, client: new GitHubClient({ token: "test-token", fetch: github.fetch }) };
 }
+
+it("annotates likely mistakes and the author's notes first, but not deleted files", () => {
+  const notes = annotations({
+    ...map,
+    files: [
+      { path: "a.ts", status: "modified", note: "Read the loop." },
+      { path: "gone.ts", status: "deleted", note: "x" },
+    ],
+    edges: [],
+    signals: [
+      { kind: "removed-export-used", path: "a.ts", symbol: "x", users: ["b.ts"] },
+      { kind: "removed-export-used", path: "gone.ts", symbol: "y", users: ["b.ts"] },
+      { kind: "tests-unchanged", path: "a.ts", tests: ["a.test.ts"] },
+    ],
+  });
+  expect(notes.map((note) => [note.path, note.annotation_level, note.title])).toEqual([
+    ["a.ts", "warning", "Removed, but still used"],
+    ["a.ts", "notice", "Read closely"],
+  ]);
+});
 
 describe("publishMap", () => {
   it("creates the data branch, the check run and the comment on the first run", async () => {

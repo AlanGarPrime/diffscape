@@ -5,15 +5,16 @@ import { ModuleIndex, moduleSummary, readModulesAt } from "./modules.js";
 import { parseRemote } from "./remote.js";
 import {
   PR_MAP_SCHEMA_VERSION,
-  type ChangeStatus,
+  isChanged,
   type Edge,
   type FileDiff,
   type FileNode,
   type FileStatus,
   type PrMap,
   type SymbolChange,
-} from "./schema.js";
+} from "@diffscape/schema";
 import { languageOf, type ExportedSymbol, type ImportRef } from "./typescript/analyze.js";
+import { findSignals } from "./signals.js";
 import { ReExports, type ExportOrigin } from "./typescript/reexports.js";
 import { findUsages, type WantedSymbol } from "./typescript/usages.js";
 
@@ -102,8 +103,9 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
   // Modules as the head commit describes them.
   const { modules, problems } = await readModulesAt(git, headSha, headGraph.files);
   for (const problem of problems) options.onWarning?.(`module description ignored: ${problem}`);
-  if (modules.length > 0) {
-    const index = new ModuleIndex(modules);
+  const index = modules.length > 0 ? new ModuleIndex(modules) : undefined;
+  map.signals = findSignals(map, baseGraph, headGraph, index);
+  if (index) {
     const used = new Set<string>();
     for (const file of files) {
       const module = index.moduleOf(file.path);
@@ -111,6 +113,8 @@ export async function buildPrMap(options: BuildPrMapOptions): Promise<PrMap> {
       file.module = module.id;
       used.add(module.id);
     }
+    // Both ends of a new dependency need their titles, even when one is not on the map.
+    for (const signal of map.signals) if (signal.kind === "module-dependency") used.add(signal.from).add(signal.to);
     map.modules = modules.filter((module) => used.has(module.id)).map(moduleSummary);
   }
   return map;
@@ -314,12 +318,8 @@ export function computeChangeMap(
   };
 }
 
-function isChange(status: FileStatus): status is ChangeStatus {
-  return status === "added" || status === "modified" || status === "deleted" || status === "renamed";
-}
-
 function keepEdge(from: FileNode, to: FileNode): boolean {
-  if (isChange(from.status) || isChange(to.status)) return true;
+  if (isChanged(from.status) || isChanged(to.status)) return true;
   // Chains of impact: a file two hops away points at the one a hop away.
   return (
     from.status === "impacted" && to.status === "impacted" && (to.impactDepth ?? 0) < (from.impactDepth ?? 0)
@@ -409,7 +409,7 @@ function addUsages(
 
     const refs = [...(headGraph.analyses.get(node.path)?.imports ?? [])];
     // An unchanged file importing a deleted one: its import only resolves at base.
-    if (!isChange(node.status)) {
+    if (!isChanged(node.status)) {
       refs.push(...(baseGraph.analyses.get(node.path)?.imports ?? []).filter((ref) => deleted.has(ref.to)));
     }
     const wanted = new Map<string, WantedSymbol>();

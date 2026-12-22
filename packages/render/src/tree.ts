@@ -1,4 +1,4 @@
-import type { FileNode, FileStatus } from "@diffscape/core";
+import type { FileNode, FileStatus } from "@diffscape/schema";
 
 export interface TreeFolder {
   kind: "folder";

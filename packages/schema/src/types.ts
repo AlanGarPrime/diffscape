@@ -106,6 +106,8 @@ export interface FileNode {
   diff?: FileDiff;
   /** Places where this file uses symbols the PR modified or removed. */
   usages?: SymbolUsage[];
+  /** What the diff does not make obvious, from the intent block; only for the few files that need it. */
+  note?: string;
 }
 
 export type EdgeKind = "import" | "type-import" | "re-export" | "dynamic-import";
@@ -130,7 +132,25 @@ export interface ModuleSummary {
   title: string;
   /** The first paragraph of the module's description, shortened. */
   description?: string;
+  /** What a reviewer of a change in this module must check, from its description. */
+  checks?: string[];
 }
+
+/**
+ * Something the code alone says about where to look, found by CI without an agent. Kinds may
+ * be added: readers skip the ones they do not know (`reviewSignals` turns them into words).
+ */
+export type ReviewSignal =
+  /** An export is gone, but these files still use it. */
+  | { kind: "removed-export-used"; path: string; symbol: string; users: string[] }
+  /** Exported code changed, and none of the tests that cover the file did. */
+  | { kind: "tests-unchanged"; path: string; tests: string[] }
+  /** Many files import this one directly. */
+  | { kind: "widely-used"; path: string; symbols: string[]; dependents: number }
+  /** The first import between two modules: `path` in `from` imports `target` in `to`. */
+  | { kind: "module-dependency"; path: string; from: string; to: string; target: string };
+
+export type RiskLevel = "low" | "medium" | "high";
 
 /** A group of related changes, reviewed together. Produced by an agent skill. */
 export interface ReviewGroup {
@@ -142,6 +162,10 @@ export interface ReviewGroup {
   files: string[];
   /** Suggested review order, starting at 1. */
   order: number;
+  /** How much could go wrong here, in the agent's judgement. */
+  risk?: RiskLevel;
+  /** Concrete things to verify, one per entry. */
+  checks?: string[];
 }
 
 export interface CommitRef {
@@ -178,6 +202,8 @@ export interface PrMap {
    * the head commit. Absent when the repository describes no modules.
    */
   modules?: ModuleSummary[];
+  /** Where to look, found by CI. Absent in maps made before diffscape 0.5. */
+  signals?: ReviewSignal[];
   /** Set when the intent block was written for an older head commit. */
   intentStale?: boolean;
 }
@@ -192,6 +218,43 @@ export interface ProjectIndex {
   edges: Edge[];
 }
 
+/** A module file, `.diffscape/modules/<id>.md`. */
+export interface ModuleDefinition {
+  id: string;
+  title: string;
+  /** Glob patterns, repository-relative. */
+  paths: string[];
+  /** The Markdown after the front matter. */
+  description: string;
+  /** The file it came from. */
+  source: string;
+}
+
+/**
+ * How the files of a commit fall into modules (`diffscape modules --json`).
+ * Like {@link ProjectIndex}, NOT a versioned contract yet.
+ */
+export interface ModuleReport {
+  /** Commit whose files were assigned. */
+  sha: string;
+  modules: {
+    module: ModuleDefinition;
+    files: string[];
+    /** Patterns that match no file of the commit: usually a typo or a moved folder. */
+    unmatched: string[];
+  }[];
+  /** Files no module claims. */
+  unassigned: string[];
+  /** Files several modules match; the most specific pattern decided. */
+  overlaps: { path: string; module: string; pattern: string; others: string[] }[];
+  /**
+   * Imports between parts of the project, counted: a part is a module id, or for files no
+   * module claims, their folder (`src/components/`, `./` for the root).
+   */
+  dependencies: { from: string; to: string; count: number }[];
+  problems: string[];
+}
+
 /** Semantic layer written by the `diffscape:pr` skill into the PR description. */
 export interface PrIntent {
   schema: typeof INTENT_SCHEMA_VERSION;
@@ -200,4 +263,6 @@ export interface PrIntent {
   /** One-paragraph summary of what the PR does. */
   summary?: string;
   groups: ReviewGroup[];
+  /** Notes on the few files whose diff does not explain itself; become `FileNode.note`. */
+  notes?: { file: string; text: string }[];
 }

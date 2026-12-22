@@ -1,5 +1,5 @@
-import type { PrMap } from "@diffscape/core";
-import { mapStats, renderSummaryMarkdown, statsLine } from "@diffscape/render";
+import { changedExports, mapStats, reviewSignals, statsLine, usersOf, type PrMap } from "@diffscape/schema";
+import { renderSummaryMarkdown } from "@diffscape/render";
 import { removeOldMaps } from "./cleanup.js";
 import { GitHubError, encodePath, type GitHubClient } from "./client.js";
 
@@ -135,14 +135,23 @@ export function checkRunPayload(
   return payload;
 }
 
-/** File-level notes in the diff: exported API changes and new dependencies. */
+/** File-level notes in the diff: likely mistakes, the author's notes, exported API changes, new dependencies. */
 export function annotations(map: PrMap): CheckAnnotation[] {
   const notes: CheckAnnotation[] = [];
+  const add = (path: string, level: CheckAnnotation["annotation_level"], title: string, message: string): void => {
+    notes.push({ path, start_line: 1, end_line: 1, annotation_level: level, title, message });
+  };
+  // GitHub cannot show annotations on files that are gone.
+  const present = new Set(map.files.filter((file) => file.status !== "deleted").map((file) => file.path));
+  for (const signal of reviewSignals(map)) {
+    if (signal.level === "risk" && present.has(signal.path)) add(signal.path, "warning", signal.title, signal.text);
+  }
+  for (const file of map.files) if (file.note && present.has(file.path)) add(file.path, "notice", "Read closely", file.note);
   for (const file of map.files) {
-    if (file.status === "deleted" || file.status === "added") continue;
-    const changed = file.symbols?.filter((symbol) => symbol.status !== "added") ?? [];
+    if (file.status === "deleted") continue;
+    const changed = changedExports(file);
     if (changed.length === 0) continue;
-    const users = map.files.filter((other) => other.usages?.some((usage) => usage.from === file.path)).length;
+    const users = usersOf(map, file.path).length;
     const symbols = changed.map((symbol) => `${symbol.name} (${symbol.status})`).join(", ");
     notes.push({
       path: file.path,

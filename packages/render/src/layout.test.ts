@@ -1,4 +1,4 @@
-import type { Edge, FileNode } from "@diffscape/core";
+import type { Edge, FileNode } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_METRICS, layoutTree } from "./layout.js";
 import { buildTree } from "./tree.js";

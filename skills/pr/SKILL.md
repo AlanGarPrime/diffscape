@@ -41,9 +41,11 @@ with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 
 `diffscape pr --base <base> --brief` prints the changed files with line counts and changed
 exports, dependencies the PR added or removed, and impacted files (unchanged files that use
-changed code, and which symbols). If the repository describes its modules
+changed code, and which symbols). A `Signals` section lists
+what CI finds in the code by itself: removed exports still in use, unchanged tests, widely used
+files, first imports between modules. If the repository describes its modules
 (`.diffscape/modules/`), every path carries its module id, and a section lists the modules the
-PR touches and new dependencies between modules. If `intent read` printed a block, treat it
+PR touches with their `check:` entries. If `intent read` printed a block, treat it
 as a draft: keep ids, order and wording that are still right.
 
 ## 3. Read the changes
@@ -75,9 +77,21 @@ EQ engine"), not a folder ("components") and not a kind of file ("tests").
   its consumers (UI, CLI, handlers), then standalone tests, docs and configuration. Between
   independent groups, the riskier one first.
 - `title`: at most about 60 characters, says what changes.
-- `rationale`: 1–3 sentences on what changed and what to verify. Name the functions,
-  components or types; point out behaviour changes, migrations, and security- or
-  performance-sensitive code. Do not repeat the file list.
+- `rationale`: 1–3 sentences on what changed and why. Name the functions, components or
+  types. Do not repeat the file list, and leave what to verify to `checks`.
+- `risk`: `high` for what can lose data, break security, payments or public contracts, or
+  change behaviour many callers rely on; `medium` for a behaviour change with limited reach;
+  `low` for mechanical or additive changes. Judge by consequences, not by size, and use
+  `high` sparingly.
+- `checks`: 1–4 entries, each one thing a reviewer can answer with yes or no by reading or
+  running the code ("Removing a preset also frees its audio buffer"). Take them from the diff,
+  the signals and the modules' `check:` entries this change really touches. No general advice
+  ("test thoroughly"). Leave `checks` out for mechanical groups.
+- `notes` (next to `groups`): only for files whose diff does not explain itself: a subtle order,
+  a workaround, a hidden dependency, a decision with a rejected alternative. One or two
+  sentences, at most 300 characters. Most PRs need 0–5; a note on every file helps nobody.
+- A signal marked `!` is a likely mistake. Check it in the code: tell the user if it is real,
+  because fixing it beats describing it.
 - `summary`: 1–3 sentences on what the PR does and why.
 - `id`: short kebab-case; keep it when you rerun on the same PR.
 - Language: that of the PR title and description; with no PR yet, that of the commit messages.
@@ -98,9 +112,14 @@ else the system temp directory. Never put it into the working tree.
       "id": "eq-engine",
       "order": 1,
       "title": "Per-band gain in the EQ engine",
-      "rationale": "What changed and what to verify.",
+      "rationale": "What changed and why.",
+      "risk": "medium",
+      "checks": ["Bands set to 0 dB are bypassed, not multiplied"],
       "files": ["src/lib/audio/engine.ts", "src/lib/audio/engine.test.ts"]
     }
+  ],
+  "notes": [
+    { "file": "src/lib/audio/engine.ts", "text": "Nodes connect before the gain is set on purpose: it avoids a click." }
   ]
 }
 ```
@@ -109,7 +128,7 @@ Paths are repository-relative with forward slashes, as the brief prints them.
 
 Run `diffscape intent check <file> --base <base>` until it prints `OK`. Errors (paths not in
 the PR, duplicate ids) must be fixed. Fix warnings (changed files in no group, a file in
-several groups) unless you have a reason; then tell the user the reason.
+several groups, too many notes or checks) unless you have a reason; then tell the user the reason.
 
 Optional preview: `diffscape pr --base <base> --intent <file> --html <temp-dir>/diffscape-map.html`
 writes the interactive map with the groups. Offer to open it.
@@ -138,13 +157,13 @@ user's OK first.
    Then `diffscape intent block <file> --base <base> --compare-url` prints a link to GitHub's
    "Open a pull request" page with the description already filled in; the user adds a title
    and creates the PR. To put a description of your own above the block, write it to a temp
-   file and add `--body-file <file>`. GitHub fails on links much over 6500 characters (about
-   25 files with short rationales), and the command says so: shorten the description and
+   file and add `--body-file <file>`. GitHub fails on links much over 6500 characters (often
+   from about 15 files on, with checks and notes), and the command says so: shorten the description and
    rationales, or let the user open the PR first and continue with case 2 or 3.
 
 ## 7. Report
 
-Show the review order as a numbered list (title, then a short rationale). Say where the block
+Show the review order as a numbered list (title, risk, then a short rationale). Say where the block
 went: written into PR #n, a link to open the PR, or a block to paste. Name any warnings you
 left. The block is an HTML comment, so GitHub hides it in the description. The diffscape
 comment shows the review order once the workflow has run.

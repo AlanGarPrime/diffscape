@@ -1,14 +1,30 @@
-import type { DiffHunk, Edge, FileNode, FileStatus, PrMap, ReviewGroup } from "@diffscape/core";
+import {
+  changedExports,
+  computeLinks,
+  isChanged,
+  mapTitle,
+  moduleOf,
+  plural,
+  reviewOrder,
+  reviewSignals,
+  touchedModules,
+  type DiffHunk,
+  type Edge,
+  type FileNode,
+  type FileStatus,
+  type ModuleTouch,
+  type PrMap,
+  type ReviewGroup,
+  type SignalText,
+} from "@diffscape/schema";
 import { layoutTree, type Layout, type PlacedNode } from "../layout.js";
-import { computeLinks } from "../links.js";
-import { touchedModules, type ModuleTouch } from "../modules.js";
 import type { Theme, ViewData } from "../model.js";
 import { buildTree, folderChain, unchangedFolders, type Tree, type TreeFolder } from "../tree.js";
 import { STYLES } from "./styles.js";
 
-export { computeLinks } from "../links.js";
-export { LoadMapError, checkPrMap, loadPrMap, type GitHubSource, type MapSource, type UrlSource } from "../load.js";
-export type { FileLinks, Theme, ViewData } from "../model.js";
+export { checkPrMap, computeLinks, type FileLinks } from "@diffscape/schema";
+export { LoadMapError, loadPrMap, type GitHubSource, type MapSource, type UrlSource } from "../load.js";
+export type { Theme, ViewData } from "../model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Above this many files the viewer starts with unchanged folders collapsed. */
@@ -52,6 +68,7 @@ class ChangeMapView {
   private activeGroup: string | undefined;
   private activeModule: string | undefined;
   private readonly modules: ModuleTouch[];
+  private readonly signals: SignalText[];
   private readonly groupOf = new Map<string, ReviewGroup>();
 
   private readonly root: HTMLDivElement;
@@ -68,7 +85,8 @@ class ChangeMapView {
   ) {
     this.map = data.map;
     this.modules = touchedModules(this.map);
-    for (const group of [...this.map.groups].sort((a, b) => a.order - b.order)) {
+    this.signals = reviewSignals(this.map);
+    for (const group of reviewOrder(this.map)) {
       for (const path of group.files) if (!this.groupOf.has(path)) this.groupOf.set(path, group);
     }
     if (this.map.files.length > AUTO_COLLAPSE_AT) {
@@ -122,7 +140,7 @@ class ChangeMapView {
   // Header
 
   private renderHeader(header: HTMLElement): void {
-    header.append(el("h1", "pa-title", this.data.title ?? defaultTitle(this.map)));
+    header.append(el("h1", "pa-title", this.data.title ?? mapTitle(this.map)));
 
     const meta = el("div", "pa-meta");
     meta.append(
@@ -306,7 +324,7 @@ class ChangeMapView {
         group.append(counts);
         rightEdge -= (`+${file.additions ?? 0}`.length + `−${file.deletions ?? 0}`.length) * 6.6 + 10;
       }
-      if (changesApi(file)) {
+      if (changedExports(file).length > 0) {
         const api = svgEl("g", { class: "api" });
         api.append(svgEl("rect", { x: rightEdge - 26, y: node.cy - 7, width: 26, height: 14, rx: 4 }));
         api.append(svgText("API", { x: rightEdge - 13, y: node.cy, "text-anchor": "middle" }));
@@ -314,11 +332,19 @@ class ChangeMapView {
         group.append(api);
         rightEdge -= 32;
       }
+      const risk = this.signals.find((signal) => signal.path === file.path && signal.level === "risk");
+      if (risk || file.note) {
+        const mark = svgEl("g", { class: risk ? "mark risk" : "mark" });
+        mark.append(svgEl("circle", { cx: rightEdge - 7, cy: node.cy, r: 7 }), svgText(risk ? "!" : "i", { x: rightEdge - 7, y: node.cy }));
+        mark.append(svgTitle(risk ? risk.text : (file.note ?? "")));
+        group.append(mark);
+        rightEdge -= 20;
+      }
       group.append(svgText(fit(item.label, rightEdge - labelX), { class: "label", x: labelX, y: node.cy }));
       group.append(svgTitle(`${fileTitle(file, reviewGroup)}${this.moduleTitle(file)}`));
     } else {
       const total = item.files.length;
-      const changed = item.files.filter((file) => isChange(file.status)).length;
+      const changed = item.files.filter((file) => isChanged(file.status)).length;
       if (item.collapsed) {
         const hint = `${plural(total, "file")}${changed ? `, ${changed} changed` : ""}`;
         group.append(svgText(hint, { class: "hint", x: rightEdge, y: node.cy, "text-anchor": "end" }));
@@ -339,7 +365,7 @@ class ChangeMapView {
   // Selection, focus and the side panel
 
   private moduleTitle(file: FileNode): string {
-    const module = this.map.modules?.find((candidate) => candidate.id === file.module);
+    const module = moduleOf(this.map, file);
     return module ? `\nModule: ${module.title}` : "";
   }
 
@@ -409,6 +435,8 @@ class ChangeMapView {
     const panel = this.panel;
     panel.replaceChildren();
 
+    const overview = this.selected === undefined && this.activeModule === undefined && this.activeGroup === undefined;
+    if (overview && this.signals.length > 0) panel.append(el("h3", undefined, "Where to look"), this.signalList(this.signals, true));
     if (this.map.groups.length > 0) panel.append(...this.groupsSection());
 
     const node = this.selected === undefined ? undefined : this.layout.byId.get(this.selected);
@@ -424,18 +452,21 @@ class ChangeMapView {
         el("h3", undefined, "How to read the map"),
         el("p", "pa-hint", "Every changed file sits in the right-hand column under its folders. Arcs are imports: they run from the file that imports to the file it imports."),
         el("p", "pa-hint", "Hover a file to light up its dependencies, click it for details. Click a folder to collapse or expand it."),
-        el("p", "pa-hint", "Dashed files did not change but depend on a change. An API badge marks files whose exported functions, components or types changed."),
+        el("p", "pa-hint", "Dashed files did not change but depend on a change. An API badge marks files whose exported functions, components or types changed; “!” marks a likely mistake, “i” a note."),
       );
     }
   }
 
   private groupsSection(): HTMLElement[] {
     const list = el("ol");
-    for (const group of [...this.map.groups].sort((a, b) => a.order - b.order)) {
+    for (const group of reviewOrder(this.map)) {
       const item = el("li", `pa-group${group.id === this.activeGroup ? " active" : ""}`);
-      item.append(text(group.title), el("small", undefined, plural(group.files.length, "file")));
-      if (group.id === this.activeGroup && group.rationale) item.append(el("small", undefined, group.rationale));
-      item.addEventListener("click", () => {
+      item.append(text(group.title));
+      if (group.risk && group.risk !== "low") item.append(el("span", `pa-tag risk-${group.risk}`, `${group.risk} risk`));
+      item.append(el("small", undefined, plural(group.files.length, "file")));
+      if (group.id === this.activeGroup) item.append(...this.groupDetails(group));
+      item.addEventListener("click", (event) => {
+        if (event.target !== item && (event.target as Element).closest("p, ul, .pa-link")) return;
         this.activeGroup = this.activeGroup === group.id ? undefined : group.id;
         this.activeModule = undefined;
         this.selected = undefined;
@@ -446,6 +477,33 @@ class ChangeMapView {
     return [el("h3", undefined, "Review order"), list];
   }
 
+  private groupDetails(group: ReviewGroup): HTMLElement[] {
+    const parts: HTMLElement[] = [];
+    if (group.rationale) parts.push(el("p", undefined, group.rationale));
+    if (group.checks?.length) parts.push(el("div", "pa-kind", "Check"), textList(group.checks));
+    const files = el("ul");
+    for (const path of group.files) {
+      const item = el("li");
+      item.append(this.fileLink(path));
+      const note = this.map.files.find((file) => file.path === path)?.note;
+      if (note) item.append(el("small", undefined, note));
+      files.append(item);
+    }
+    parts.push(el("div", "pa-kind", "Files"), files);
+    return parts;
+  }
+
+  private signalList(signals: readonly SignalText[], withPath: boolean): HTMLElement {
+    const list = el("ul", "pa-signals");
+    for (const signal of signals) {
+      const item = el("li", signal.level);
+      if (withPath) item.append(this.fileLink(signal.path));
+      item.append(el("div", undefined, signal.text));
+      list.append(item);
+    }
+    return list;
+  }
+
   private moduleDetails(id: string): HTMLElement[] {
     const module = this.map.modules?.find((candidate) => candidate.id === id);
     if (!module) return [];
@@ -453,10 +511,11 @@ class ChangeMapView {
     title.prepend(this.moduleDot(id), text(" "));
     const parts: HTMLElement[] = [title];
     if (module.description) parts.push(el("p", undefined, module.description));
+    if (module.checks?.length) parts.push(el("h3", undefined, "What to check here"), textList(module.checks));
     const files = this.map.files.filter((file) => file.module === id);
     for (const [heading, changed] of [["Changed files", true], ["Unchanged, on the map", false]] as const) {
       const list = el("ul");
-      for (const file of files.filter((candidate) => isChange(candidate.status) === changed)) {
+      for (const file of files.filter((candidate) => isChanged(candidate.status) === changed)) {
         const item = el("li");
         item.append(this.fileLink(file.path));
         if (changed) item.append(el("span", `pa-tag ${file.status}`, STATUS_LABEL[file.status]));
@@ -473,13 +532,21 @@ class ChangeMapView {
     title.append(el("span", `pa-tag ${file.status}`, STATUS_LABEL[file.status]));
     parts.push(title, el("div", "pa-path", file.path));
     if (file.previousPath) parts.push(el("p", "pa-hint", `renamed from ${file.previousPath}`));
-    const module = file.module === undefined ? undefined : this.map.modules?.find((candidate) => candidate.id === file.module);
+    if (file.note) parts.push(el("p", "pa-note", file.note));
+    const signals = this.signals.filter((signal) => signal.path === file.path);
+    if (signals.length > 0) parts.push(this.signalList(signals, false));
+    const module = moduleOf(this.map, file);
     if (module) {
       const line = el("p", "pa-module");
       line.append(this.moduleDot(module.id), text(" Module: "));
       line.append(el("strong", undefined, module.title));
       parts.push(line);
       if (module.description) parts.push(el("p", "pa-hint", module.description));
+      if (module.checks?.length && isChanged(file.status)) {
+        const details = el("details", "pa-checks");
+        details.append(el("summary", undefined, `What to check in this module (${module.checks.length})`), textList(module.checks));
+        parts.push(details);
+      }
     }
     if (file.additions !== undefined || file.deletions !== undefined) {
       parts.push(el("p", undefined, `+${file.additions ?? 0} −${file.deletions ?? 0} lines`));
@@ -605,14 +672,6 @@ class ChangeMapView {
 // ---------------------------------------------------------------------------------------
 // Helpers
 
-function defaultTitle(map: PrMap): string {
-  const repo = map.repo.owner && map.repo.name ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
-  const what = map.pr
-    ? `PR #${map.pr.number}${map.pr.title ? ` · ${map.pr.title}` : ""}`
-    : `${map.head.ref ?? map.head.sha.slice(0, 7)} → ${map.base.ref ?? map.base.sha.slice(0, 7)}`;
-  return repo ? `${repo} · ${what}` : what;
-}
-
 /**
  * A diff as a table: old and new line numbers (file diffs only), then the line. Symbol diffs
  * have no meaningful line numbers — they diff the definition text, not the file.
@@ -723,15 +782,6 @@ function markers(): SVGDefsElement {
   return defs;
 }
 
-function changesApi(file: FileNode): boolean {
-  if (file.status === "added") return false;
-  return file.symbols?.some((symbol) => symbol.status !== "added") ?? false;
-}
-
-function isChange(status: FileStatus): boolean {
-  return status === "added" || status === "modified" || status === "deleted" || status === "renamed";
-}
-
 function fileTitle(file: FileNode, group: ReviewGroup | undefined): string {
   const lines = [`${file.path} (${STATUS_LABEL[file.status]})`];
   if (file.previousPath) lines.push(`renamed from ${file.previousPath}`);
@@ -762,15 +812,17 @@ function basename(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, content?: string): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (content !== undefined) element.textContent = content;
   return element;
+}
+
+function textList(items: readonly string[]): HTMLElement {
+  const list = el("ul");
+  for (const item of items) list.append(el("li", undefined, item));
+  return list;
 }
 
 function text(content: string): Text {

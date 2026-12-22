@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 // TypeScript 6 is the last release with the in-process compiler API (TypeScript 7 is native).
 import ts from "typescript6";
-import type { EdgeKind, SymbolKind } from "../schema.js";
+import type { EdgeKind, SymbolKind } from "@diffscape/schema";
 import type { Snapshot } from "../snapshot.js";
 
 /** Virtual absolute root under which snapshot paths are presented to the compiler. */

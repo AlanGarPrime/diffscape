@@ -1,12 +1,4 @@
-import type { PrMap } from "@diffscape/core";
-
-/** Links shown for a file in the viewer. */
-export interface FileLinks {
-  /** The file's diff in the pull request. */
-  diff?: string;
-  /** The file at the compared commit. */
-  file?: string;
-}
+import type { FileLinks, PrMap } from "@diffscape/schema";
 
 export type Theme = "light" | "dark" | "auto";
 

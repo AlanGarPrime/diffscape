@@ -1,4 +1,4 @@
-import { extractIntentBlock, type PrIntent } from "@diffscape/core";
+import { extractIntentBlock, type PrIntent } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { GitHubClient } from "./client.js";
 import { compareUrl, findOpenPullRequest, getPullRequest, writeIntent } from "./pull.js";
