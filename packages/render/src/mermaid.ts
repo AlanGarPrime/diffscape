@@ -1,4 +1,4 @@
-import type { Edge, FileNode, FileStatus, PrMap } from "@diffscape/core";
+import { isChanged, type Edge, type FileNode, type PrMap } from "@diffscape/schema";
 
 export interface MermaidOptions {
   /** Most files drawn; the rest are summarised in one note. Default 30. */
@@ -22,8 +22,8 @@ const CLASS_DEFS = [
  */
 export function renderMermaid(map: PrMap, options: MermaidOptions = {}): string {
   const max = options.maxFiles ?? 30;
-  const changed = map.files.filter((file) => isChange(file.status));
-  const others = map.files.filter((file) => !isChange(file.status));
+  const changed = map.files.filter((file) => isChanged(file.status));
+  const others = map.files.filter((file) => !isChanged(file.status));
   const showOthers = changed.length + others.length <= max;
   const shown = showOthers ? [...changed, ...others] : changed.slice(0, max);
 
@@ -94,8 +94,4 @@ function dirname(path: string): string {
 
 function basename(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
-}
-
-function isChange(status: FileStatus): boolean {
-  return status === "added" || status === "modified" || status === "deleted" || status === "renamed";
 }

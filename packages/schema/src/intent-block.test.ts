@@ -7,7 +7,7 @@ import {
   extractIntentBlock,
   upsertIntentBlock,
 } from "./intent-block.js";
-import type { PrIntent, PrMap } from "./schema.js";
+import type { PrIntent, PrMap } from "./types.js";
 
 const intent: PrIntent = {
   schema: 1,

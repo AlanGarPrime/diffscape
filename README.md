@@ -105,7 +105,8 @@ pnpm test    # vitest
 
 | Package | Path | Purpose |
 | --- | --- | --- |
-| `@diffscape/core` | [packages/core](packages/core) | Data contracts and analysis engine |
+| `@diffscape/schema` | [packages/schema](packages/schema) | The map as data: types, checks, answers for viewers; no dependencies |
+| `@diffscape/core` | [packages/core](packages/core) | Analysis engine |
 | `@diffscape/render` | [packages/render](packages/render) | HTML page, browser viewer, Mermaid preview, summary |
 | `@diffscape/react` | [packages/react](packages/react) | React component and loader for published maps |
 | `@diffscape/github` | [packages/github](packages/github) | Pull request events, publishing to GitHub |

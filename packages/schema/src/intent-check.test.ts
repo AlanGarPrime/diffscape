@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyIntentData } from "./intent-block.js";
 import { checkIntent } from "./intent-check.js";
-import type { PrIntent, PrMap } from "./schema.js";
+import type { PrIntent, PrMap } from "./types.js";
 
 const head = "1911357abcdef".padEnd(40, "0");
 const map: PrMap = {

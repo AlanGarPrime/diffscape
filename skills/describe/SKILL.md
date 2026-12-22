@@ -34,7 +34,8 @@ with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 - Split a module that grew past about 40 source files with separate responsibilities; merge
   a module left with one or two files into its neighbour.
 - Change descriptions only where they are wrong or miss something important: new key
-  files, a new dependency on another module, a new invariant. Keep the other sentences as
+  files, a new dependency on another module, a new invariant (into the `## Review checks` list,
+  which the map shows; at most 8 entries). Keep the other sentences as
   they are.
 - Keep ids: maps and review groups refer to them. Rename one only when the module's meaning
   changed, and say so.

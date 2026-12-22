@@ -1,6 +1,6 @@
 {
   "name": "@diffscape/render",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Renders diffscape change maps: interactive single-file HTML, browser viewer, Mermaid preview",
   "license": "MIT",
   "type": "module",
@@ -31,7 +31,7 @@
     "bundle": "esbuild src/viewer/standalone.ts --bundle --format=iife --minify --target=es2022 --outfile=dist/viewer.bundle.js"
   },
   "dependencies": {
-    "@diffscape/core": "workspace:*"
+    "@diffscape/schema": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

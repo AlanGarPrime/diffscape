@@ -1,4 +1,4 @@
-import type { Edge } from "@diffscape/core";
+import type { Edge } from "@diffscape/schema";
 import type { Tree, TreeFolder, TreeItem } from "./tree.js";
 
 export interface Metrics {

@@ -1,27 +1,7 @@
+import type { ModuleReport } from "@diffscape/schema";
 import { Git } from "./git.js";
 import { loadGraph } from "./graph.js";
-import { ModuleIndex, globToRegExp, loadModules, readModulesAt, type ModuleDefinition, type ModuleSet } from "./modules.js";
-
-export interface ModuleReport {
-  /** Commit whose files were assigned. */
-  sha: string;
-  modules: {
-    module: ModuleDefinition;
-    files: string[];
-    /** Patterns that match no file of the commit: usually a typo or a moved folder. */
-    unmatched: string[];
-  }[];
-  /** Files no module claims. */
-  unassigned: string[];
-  /** Files several modules match; the most specific pattern decided. */
-  overlaps: { path: string; module: string; pattern: string; others: string[] }[];
-  /**
-   * Imports between parts of the project, counted: a part is a module id, or for files no
-   * module claims, their folder (`src/components/`, `./` for the root).
-   */
-  dependencies: { from: string; to: string; count: number }[];
-  problems: string[];
-}
+import { ModuleIndex, globToRegExp, loadModules, readModulesAt, type ModuleSet } from "./modules.js";
 
 export interface BuildModuleReportOptions {
   cwd: string;

@@ -1,6 +1,14 @@
-import type { FileStatus, PrMap } from "@diffscape/core";
-import type { FileLinks } from "./model.js";
+import { isChanged } from "./queries.js";
 import { sha256 } from "./sha256.js";
+import type { PrMap } from "./types.js";
+
+/** Links shown for a file in a viewer. */
+export interface FileLinks {
+  /** The file's diff in the pull request. */
+  diff?: string;
+  /** The file at the compared commit. */
+  file?: string;
+}
 
 const PUBLIC_ROOT = { github: "https://github.com", gitlab: "https://gitlab.com", bitbucket: "https://bitbucket.org" };
 
@@ -14,7 +22,7 @@ export function computeLinks(map: PrMap): Record<string, FileLinks> {
   for (const file of map.files) {
     const sha = file.status === "deleted" ? map.base.sha : map.head.sha;
     const path = file.path.split("/").map(encodeURIComponent).join("/");
-    const changed = isChange(file.status);
+    const changed = isChanged(file.status);
     const entry: FileLinks = {};
     if (provider === "github") {
       entry.file = `${root}/blob/${sha}/${path}`;
@@ -35,8 +43,4 @@ export function computeLinks(map: PrMap): Record<string, FileLinks> {
     links[file.path] = entry;
   }
   return links;
-}
-
-function isChange(status: FileStatus): boolean {
-  return status === "added" || status === "modified" || status === "deleted" || status === "renamed";
 }

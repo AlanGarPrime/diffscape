@@ -1,4 +1,4 @@
-import type { DiffHunk, FileDiff, TextDiff } from "./schema.js";
+import type { DiffHunk, FileDiff, TextDiff } from "@diffscape/schema";
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
 

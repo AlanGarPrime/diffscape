@@ -65,7 +65,7 @@ These are read by code outside this repo, so they are versioned. See the rules i
 
 ### 1. PR map JSON (`schema: 1`)
 
-Defined in [packages/core/src/schema.ts](../packages/core/src/schema.ts). One document per PR
+Defined in [packages/schema/src/types.ts](../packages/schema/src/types.ts). One document per PR
 head commit:
 
 - `base` / `head` — what was compared. `base.ref` is the target branch as given, `base.sha`
@@ -93,6 +93,22 @@ head commit:
 - `groups[]` — review groups from the intent block, empty when the PR has none; `summary` —
   the block's few sentences on what the PR does (optional, added in stage 4).
 
+The map has three layers, and a viewer can show each without the others:
+
+| Layer | Written by | Fields |
+| --- | --- | --- |
+| Facts | CI, from the code | `files`, `edges`, `signals` |
+| Meaning | the `diffscape:pr` skill, through the intent block | `summary`, `groups` (`risk`, `checks`), `files[].note` |
+| Project knowledge | module descriptions | `modules` (`checks`), `files[].module` |
+
+- `signals[]` ([signals.ts](../packages/core/src/signals.ts)) are rare and precise on purpose:
+  a removed export that is still used (the only `risk`), exported code that changed while the
+  tests of that file did not, files imported by 10 or more others, the first import between two
+  modules. They carry data, not text; `reviewSignals` in the schema package words them.
+- Types, the check for maps from outside and the answers viewers need live in
+  [packages/schema](../packages/schema), without dependencies. Viewers (HTML, React, comment,
+  later the extension) only draw: a rule about the data belongs there, not into a viewer.
+
 ### 2. Intent block in the PR description
 
 The skill writes the semantic layer into the PR description as an HTML comment, which GitHub
@@ -104,7 +120,7 @@ does not render:
 -->
 ```
 
-Implemented in [packages/core/src/intent-block.ts](../packages/core/src/intent-block.ts).
+Implemented in [packages/schema/src/intent-block.ts](../packages/schema/src/intent-block.ts).
 `--` inside the JSON is escaped so the comment can never be closed early. `headSha` lets CI
 mark the groups as possibly stale when more commits were pushed after the skill ran. When a
 description holds several blocks (a new one pasted below an old one), the last one counts,
@@ -129,7 +145,11 @@ paths:
 ---
 Owns the single AudioContext and every audio node. (First paragraph: shown on the map.)
 
-Key files, connections to other modules, invariants a reviewer must check, ...
+Key files, connections to other modules, ...
+
+## Review checks
+
+- Nodes are created once per context.
 ```
 
 Implemented in [packages/core/src/modules.ts](../packages/core/src/modules.ts).
@@ -145,7 +165,8 @@ Implemented in [packages/core/src/modules.ts](../packages/core/src/modules.ts).
   descriptions is mapped with its own version. A broken file is skipped with a warning; the
   map still builds.
 - In the map: `FileNode.module` (the id) and `PrMap.modules` (id, title, the description's
-  first paragraph cut at 400 characters) for the modules on the map.
+  first paragraph cut at 400 characters, and the entries of its `## Review checks` list, also
+  accepted after a line "What a reviewer must check:") for the modules on the map.
 - Written by `diffscape:init`, refreshed by `diffscape:describe`, reviewed like any other code.
   One file per module keeps parallel PRs from conflicting.
 - The planned `config.json` (languages, source roots, ignore globs, impact depth) is left out:
@@ -319,7 +340,8 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 
 | Package | Status |
 | --- | --- |
-| `@diffscape/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
+| `@diffscape/schema` — map types, checks, answers for viewers; no dependencies | after 0.4 |
+| `@diffscape/core` — analysis | stage 1: TS/JS analysis, PR maps |
 | `diffscape` — CLI | stage 2: `pr`, `index`, `render` |
 | `@diffscape/render` — HTML page, browser viewer, Mermaid | stage 2 |
 | `@diffscape/github` — events, REST client, publishing | stage 3 |

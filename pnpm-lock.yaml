@@ -35,27 +35,30 @@ importers:
 
   packages/core:
     dependencies:
+      '@diffscape/schema':
+        specifier: workspace:*
+        version: link:../schema
       typescript6:
         specifier: npm:typescript@^6.0.3
         version: typescript@6.0.3
 
   packages/github:
     dependencies:
-      '@diffscape/core':
-        specifier: workspace:*
-        version: link:../core
       '@diffscape/render':
         specifier: workspace:*
         version: link:../render
+      '@diffscape/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/react:
     dependencies:
-      '@diffscape/core':
-        specifier: workspace:*
-        version: link:../core
       '@diffscape/render':
         specifier: workspace:*
         version: link:../render
+      '@diffscape/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/react':
         specifier: ^19.3.4
@@ -75,13 +78,15 @@ importers:
 
   packages/render:
     dependencies:
-      '@diffscape/core':
+      '@diffscape/schema':
         specifier: workspace:*
-        version: link:../core
+        version: link:../schema
     devDependencies:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+
+  packages/schema: {}
 
 packages:
 

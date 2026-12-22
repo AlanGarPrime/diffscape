@@ -1,5 +1,5 @@
 import ts from "typescript6";
-import type { SymbolUsage } from "../schema.js";
+import type { SymbolUsage } from "@diffscape/schema";
 import { scriptKind } from "./analyze.js";
 
 /** A symbol to look for in a file, under the local name the file imported it as. */

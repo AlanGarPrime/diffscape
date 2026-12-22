@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { PrMap } from "@diffscape/core";
-import { computeLinks } from "./links.js";
+import { computeLinks, mapTitle, type PrMap } from "@diffscape/schema";
 import type { ViewData } from "./model.js";
 
 export interface RenderHtmlOptions {
@@ -27,7 +26,7 @@ export async function renderHtml(map: PrMap, options: RenderHtmlOptions = {}): P
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="color-scheme" content="light dark">',
     '<meta name="generator" content="diffscape">',
-    `<title>${escapeHtml(options.title ?? pageTitle(map))}</title>`,
+    `<title>${escapeHtml(options.title ?? `${mapTitle(map)} · change map`)}</title>`,
     "<style>html,body{margin:0;height:100%}#app{height:100vh}</style>",
     "</head>",
     "<body>",
@@ -51,11 +50,6 @@ async function readViewerBundle(): Promise<string> {
     }
   }
   throw new Error("Viewer bundle not found (dist/viewer.bundle.js); run `pnpm build` in diffscape");
-}
-
-function pageTitle(map: PrMap): string {
-  const what = map.pr ? `PR #${map.pr.number}` : `${map.head.ref ?? map.head.sha.slice(0, 7)}`;
-  return `${what}${map.repo.name ? ` · ${map.repo.name}` : ""} · change map`;
 }
 
 /** JSON that is safe inside a <script> element: no "</script>", no "<!--". */

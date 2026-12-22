@@ -1,0 +1,26 @@
+{
+  "name": "@diffscape/schema",
+  "version": "0.5.0",
+  "description": "The diffscape change map: its types, checks and the answers every viewer needs; no dependencies",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanGarPrime/diffscape.git",
+    "directory": "packages/schema"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

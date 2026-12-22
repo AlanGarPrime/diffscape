@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PrMap } from "@diffscape/core";
+import type { PrMap } from "@diffscape/schema";
 import { StrictMode, act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -60,6 +60,30 @@ describe("ChangeMap", () => {
     expect(shadow().querySelector(".pa-panel")!.textContent).toContain("Owns it.");
     chip.click();
     expect(lit()).toEqual([]);
+  });
+
+  it("shows signals, risk, checks and notes", async () => {
+    const files: PrMap["files"] = [{ path: "src/engine.ts", status: "modified", note: "Mind the order.", module: "engine" }];
+    const rich: PrMap = {
+      ...map,
+      files,
+      groups: [{ id: "g", title: "Engine", files: ["src/engine.ts"], order: 1, risk: "high", checks: ["Nodes are reused"] }],
+      signals: [{ kind: "removed-export-used", path: "src/engine.ts", symbol: "stop", users: ["src/ui.ts"] }],
+      modules: [{ id: "engine", title: "Engine", checks: ["One context"] }],
+    };
+    await render(createElement(ChangeMap, { map: rich }));
+    const panel = shadow().querySelector(".pa-panel")!;
+    expect(panel.textContent).toContain("stop was removed, but 1 file still uses it: src/ui.ts");
+    expect(panel.querySelector(".risk-high")!.textContent).toBe("high risk");
+    expect(shadow().querySelector(".mark.risk")).not.toBeNull();
+    panel.querySelector<HTMLElement>(".pa-group")!.click();
+    expect(panel.textContent).toContain("Nodes are reused");
+    // A click on the text of the open group keeps it open.
+    panel.querySelector<HTMLElement>(".pa-group ul li")!.click();
+    expect(panel.textContent).toContain("Nodes are reused");
+    panel.querySelector<HTMLElement>(".pa-group .pa-link")!.click();
+    expect(panel.textContent).toContain("Mind the order.");
+    expect(panel.textContent).toContain("One context");
   });
 
   it("switches the theme without redrawing", async () => {

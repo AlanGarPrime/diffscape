@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildProjectIndex } from "./graph.js";
 import { buildPrMap, type BuildPrMapOptions } from "./pr-map.js";
-import type { PrMap } from "./schema.js";
+import type { PrMap } from "@diffscape/schema";
 import { GitFixture } from "./test-utils/git-fixture.js";
 
 /** A small React-like project with a solution-style tsconfig and an `@/` alias, like Vite templates. */

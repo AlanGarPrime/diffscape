@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import type { ChangeStatus } from "./schema.js";
+import type { ChangeStatus } from "@diffscape/schema";
 
 const execFileAsync = promisify(execFile);
 

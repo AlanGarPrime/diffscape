@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     // Tests run against workspace sources, so they do not need a build first.
     alias: {
+      "@diffscape/schema": source("./packages/schema/src/index.ts"),
       "@diffscape/core": source("./packages/core/src/index.ts"),
       // Before the plain name: an alias matches prefixes, and the first match wins.
       "@diffscape/render/viewer": source("./packages/render/src/viewer/mount.ts"),

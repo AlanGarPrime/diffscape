@@ -1,6 +1,5 @@
-import type { FileNode, PrMap } from "@diffscape/core";
+import { changedExports, mapStats, plural, reviewOrder, reviewSignals, statsLine, touchedModules, usersOf, type PrMap } from "@diffscape/schema";
 import { renderMermaidMarkdown } from "./mermaid.js";
-import { crossModuleChanges, touchedModules } from "./modules.js";
 
 export interface SummaryOptions {
   /** Link to the interactive map. */
@@ -9,50 +8,6 @@ export interface SummaryOptions {
   maxFiles?: number;
   /** Leave out the Mermaid preview (e.g. where Mermaid does not render). */
   preview?: boolean;
-}
-
-export interface MapStats {
-  added: number;
-  modified: number;
-  renamed: number;
-  deleted: number;
-  changed: number;
-  impacted: number;
-  newDependencies: number;
-  removedDependencies: number;
-  /** Changed files whose exported API was modified or removed. */
-  apiChanges: number;
-}
-
-export function mapStats(map: PrMap): MapStats {
-  const count = (status: FileNode["status"]): number => map.files.filter((file) => file.status === status).length;
-  const added = count("added");
-  const modified = count("modified");
-  const renamed = count("renamed");
-  const deleted = count("deleted");
-  return {
-    added,
-    modified,
-    renamed,
-    deleted,
-    changed: added + modified + renamed + deleted,
-    impacted: count("impacted"),
-    newDependencies: map.edges.filter((edge) => edge.change === "added").length,
-    removedDependencies: map.edges.filter((edge) => edge.change === "removed").length,
-    apiChanges: map.files.filter((file) => apiSymbols(file).length > 0).length,
-  };
-}
-
-/** One line: "5 changed files · 9 impacted · 1 new dependency · API changed in 1 file". */
-export function statsLine(stats: MapStats): string {
-  const parts = [plural(stats.changed, "changed file")];
-  if (stats.impacted) parts.push(`${stats.impacted} impacted`);
-  if (stats.newDependencies) parts.push(plural(stats.newDependencies, "new dependency", "new dependencies"));
-  if (stats.removedDependencies) {
-    parts.push(plural(stats.removedDependencies, "removed dependency", "removed dependencies"));
-  }
-  if (stats.apiChanges) parts.push(`API changed in ${plural(stats.apiChanges, "file")}`);
-  return parts.join(" · ");
 }
 
 /**
@@ -71,10 +26,13 @@ export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}):
     const more = touched.length > 8 ? `, +${touched.length - 8} more` : "";
     lines.push("", `**Modules changed:** ${listed.join(", ")}${more}`);
   }
-  const crossing = crossModuleChanges(map, "added");
-  if (crossing.length > 0) {
-    const pairs = crossing.slice(0, 8).map(({ from, to }) => `${inline(from.title)} → ${inline(to.title)}`);
-    lines.push("", `**New dependencies between modules:** ${pairs.join("; ")}`);
+  const signals = reviewSignals(map);
+  if (signals.length > 0) {
+    lines.push("", "**Where to look** (found in the code)", "");
+    for (const signal of signals.slice(0, 10)) {
+      lines.push(`- ${signal.level === "risk" ? "⚠️ " : ""}\`${inline(signal.path)}\`: ${inline(signal.text)}`);
+    }
+    if (signals.length > 10) lines.push(`- …and ${signals.length - 10} more on the map`);
   }
 
   if (map.groups.length > 0) {
@@ -82,23 +40,30 @@ export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}):
       lines.push("", "> [!NOTE]", "> The review order was written for an earlier commit; newer changes may be missing from it.");
     }
     lines.push("", "**Review order**", "");
-    for (const group of [...map.groups].sort((a, b) => a.order - b.order)) {
+    for (const group of reviewOrder(map)) {
       const files = group.files.slice(0, 5).map((path) => `\`${basename(path)}\``).join(", ");
       const more = group.files.length > 5 ? ` and ${group.files.length - 5} more` : "";
       const why = group.rationale ? ` — ${inline(group.rationale)}` : "";
-      lines.push(`${group.order}. **${inline(group.title)}** (${files}${more})${why}`);
+      const risk = group.risk === "high" || group.risk === "medium" ? ` · ${group.risk} risk` : "";
+      lines.push(`${group.order}. **${inline(group.title)}**${risk} (${files}${more})${why}`);
+      for (const check of group.checks ?? []) lines.push(`   - ${inline(check)}`);
     }
   }
 
-  const api = map.files.filter((file) => apiSymbols(file).length > 0);
+  const noted = map.files.filter((file) => file.note);
+  if (noted.length > 0) {
+    lines.push("", "**Files to read closely**", "");
+    for (const file of noted.slice(0, 10)) lines.push(`- \`${inline(file.path)}\`: ${inline(file.note!)}`);
+    if (noted.length > 10) lines.push(`- …and ${noted.length - 10} more on the map`);
+  }
+
+  const api = map.files.filter((file) => changedExports(file).length > 0);
   if (api.length > 0) {
     lines.push("", "**Exported API changes**", "");
     for (const file of api.slice(0, 10)) {
-      const symbols = apiSymbols(file)
+      const symbols = changedExports(file)
         .map((symbol) => {
-          const users = map.files.filter((other) =>
-            other.usages?.some((usage) => usage.from === file.path && usage.symbol === symbol.name),
-          ).length;
+          const users = usersOf(map, file.path, symbol.name).length;
           const used = users ? `, used in ${plural(users, "file")}` : "";
           return `\`${inline(symbol.name)}\` ${symbol.status}${used}`;
         })
@@ -121,11 +86,6 @@ export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}):
   return `${lines.join("\n")}\n`;
 }
 
-function apiSymbols(file: FileNode): NonNullable<FileNode["symbols"]> {
-  if (file.status === "added") return [];
-  return file.symbols?.filter((symbol) => symbol.status !== "added") ?? [];
-}
-
 /** Text from other people's code or descriptions, kept on one line and without backticks or HTML. */
 function inline(text: string): string {
   return text.replace(/[\r\n]+/g, " ").replace(/`/g, "'").replace(/</g, "&lt;").replace(/>/g, "&gt;").trim();
@@ -133,8 +93,4 @@ function inline(text: string): string {
 
 function basename(path: string): string {
   return inline(path.slice(path.lastIndexOf("/") + 1));
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
 }

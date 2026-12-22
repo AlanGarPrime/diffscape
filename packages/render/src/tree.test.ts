@@ -1,4 +1,4 @@
-import type { FileNode, FileStatus } from "@diffscape/core";
+import type { FileNode, FileStatus } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { buildTree, folderChain, unchangedFolders, type TreeFolder, type TreeItem } from "./tree.js";
 

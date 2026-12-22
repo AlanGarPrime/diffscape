@@ -1,7 +1,4 @@
-import type { PrMap } from "@diffscape/core";
-
-/** The schema version this viewer reads. A literal: importing it would pull Node code into browsers. */
-const SCHEMA: PrMap["schema"] = 1;
+import { checkPrMap, type PrMap } from "@diffscape/schema";
 
 interface CommonSource {
   /** Extra request headers, e.g. for your own backend. */
@@ -74,17 +71,9 @@ export async function loadPrMap(source: MapSource, signal?: AbortSignal): Promis
     if (signal?.aborted) throw error;
     throw new LoadMapError("The change map is not valid JSON");
   }
-  return checkPrMap(data);
-}
-
-/** Checks that data from outside is a map of the supported schema version. */
-export function checkPrMap(data: unknown): PrMap {
-  const map = data as Partial<PrMap> | null;
-  if (typeof map !== "object" || map === null || !Array.isArray(map.files) || !Array.isArray(map.edges)) {
-    throw new LoadMapError("The data is not a diffscape change map");
+  try {
+    return checkPrMap(data);
+  } catch (error) {
+    throw new LoadMapError((error as Error).message);
   }
-  if (map.schema !== SCHEMA) {
-    throw new LoadMapError(`Change map schema ${JSON.stringify(map.schema)} is not supported, expected ${SCHEMA}`);
-  }
-  return { ...map, groups: map.groups ?? [] } as PrMap;
 }

@@ -1,5 +1,46 @@
 # @pr-atlas/core
 
+## 0.5.0
+
+### Minor Changes
+
+- c9d1316: **Hints for the reviewer.** The map now says where to look, not only what changed:
+  
+  - `PrMap.signals`, found by CI in the code: a removed export that is still used, exported code
+    that changed while its tests did not, widely used files, the first import between two modules.
+  - Review groups can carry a `risk` and `checks`, and the few files whose diff does not explain
+    itself a `note`. The `diffscape:pr` skill writes them into the intent block.
+  - `ModuleSummary.checks`: the `## Review checks` list of a module description, shown next to the
+    module's changed files.
+  
+  The viewer, the PR comment and the annotations in "Files changed" show all of it. Older maps
+  and intent blocks keep working.
+  
+  **One base for all viewers.** The new package `@diffscape/schema` holds the map's types, the
+  check for maps from outside and the answers viewers draw (`reviewOrder`, `reviewSignals`,
+  `changedExports`, `usersOf`, `mapStats`, `computeLinks`, the intent block, …). It has no
+  dependencies, and `@diffscape/react` no longer installs the analysis with its 24 MB TypeScript.
+  
+  Moved: `computeLinks`, `mapStats`, `statsLine` and `touchedModules` from `@diffscape/render` to
+  `@diffscape/schema`. Removed: `crossModuleChanges`; use the `module-dependency` signal.
+- 81bc524: - **Changes behind `index.ts`.** Impact and usages follow re-exports (`export { a as b } from`,
+    `export * from`, `export * as ns from`, import-then-export) to the defining file. Files that
+    get a changed symbol that way are on the map, with the files in between; files that only
+    import something else from the same `index.ts` are not.
+  - **Modules on the map.** Every file has a stripe in its module's colour, and the header has a
+    button per module that lights up its files and describes it.
+  - **Self-hosted servers.** `PrMap.repo.webUrl` holds the address of a GitHub Enterprise, GitLab
+    or Bitbucket Server, and the links to files and diffs use it.
+  - **Old maps are removed.** `diffscape publish --keep-days <n>` removes maps of pull requests
+    closed that long ago from the data branch. The GitHub Action does it after 90 days
+    (`keep-days`, 0 keeps all); the branch's history still holds them.
+  - Scrollbars follow the viewer's `theme`.
+
+### Patch Changes
+
+- Updated dependencies [c9d1316]
+  - @diffscape/schema@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

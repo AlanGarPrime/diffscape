@@ -1,7 +1,7 @@
-import type { ModuleReport, PrMap } from "@diffscape/core";
+import { touchedModules, type ModuleReport, type PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
 import { renderBrief } from "./brief.js";
-import { crossModuleChanges, renderModuleReport, touchedModules } from "./modules.js";
+import { renderModuleReport } from "./modules.js";
 import { renderSummaryMarkdown } from "./summary.js";
 
 const map: PrMap = {
@@ -21,22 +21,21 @@ const map: PrMap = {
     { from: "src/panels/Recorder.tsx", to: "src/lib/audio/engine.ts", kind: "import", change: "added" },
     { from: "src/panels/Player.tsx", to: "src/lib/audio/engine.ts", kind: "import" },
   ],
-  groups: [],
+  groups: [{ id: "g", title: "Engine", files: ["src/lib/audio/engine.ts"], order: 1, risk: "high", checks: ["Check `it`"] }],
+  signals: [{ kind: "module-dependency", path: "src/panels/Recorder.tsx", from: "panels", to: "engine", target: "src/lib/audio/engine.ts" }],
   modules: [
-    { id: "engine", title: "Audio engine", description: "Owns the AudioContext." },
+    { id: "engine", title: "Audio engine", description: "Owns the AudioContext.", checks: ["One context only"] },
     { id: "panels", title: "Panels <ui>" },
   ],
 };
 
 describe("modules in maps", () => {
-  it("counts the modules a PR touches and finds new dependencies between them", () => {
+  it("counts the modules a PR touches", () => {
     // Most changed files first, then most files on the map.
     expect(touchedModules(map).map((touch) => [touch.module.id, touch.changed, touch.other])).toEqual([
       ["panels", 1, 1],
       ["engine", 1, 0],
     ]);
-    expect(crossModuleChanges(map).map(({ from, to, edges }) => [from.id, to.id, edges.length])).toEqual([["panels", "engine", 1]]);
-    expect(crossModuleChanges(map, "removed")).toEqual([]);
   });
 
   it("tags paths in the brief and lists the modules", () => {
@@ -44,15 +43,16 @@ describe("modules in maps", () => {
     expect(brief).toContain("M src/lib/audio/engine.ts +4 -0 [engine]\n");
     expect(brief).toContain("M vite.config.ts +1 -1\n");
     expect(brief).toContain("I src/panels/Player.tsx [panels]\n");
-    expect(brief).toContain("[engine] Audio engine, 1 changed, 0 unchanged on the map: Owns the AudioContext.\n");
+    expect(brief).toContain("[engine] Audio engine, 1 changed, 0 unchanged on the map: Owns the AudioContext.\n    check: One context only\n");
     expect(brief).toContain("1 changed file belongs to no module\n");
-    expect(brief).toContain("new between modules: panels -> engine\n");
+    expect(brief).toContain("- src/panels/Recorder.tsx: Panels <ui> now depends on Audio engine: imports src/lib/audio/engine.ts\n");
   });
 
-  it("names the changed modules and new dependencies between them in the PR comment", () => {
+  it("names the changed modules, signals, risk and checks in the PR comment", () => {
     const text = renderSummaryMarkdown(map, { preview: false });
     expect(text).toContain("**Modules changed:** Panels &lt;ui&gt; (1), Audio engine (1)\n");
-    expect(text).toContain("**New dependencies between modules:** Panels &lt;ui&gt; → Audio engine\n");
+    expect(text).toContain("- `src/panels/Recorder.tsx`: Panels &lt;ui&gt; now depends on Audio engine: imports src/lib/audio/engine.ts\n");
+    expect(text).toContain("1. **Engine** · high risk (`engine.ts`)\n   - Check 'it'\n");
     expect(renderSummaryMarkdown({ ...map, modules: undefined }, { preview: false })).not.toContain("Modules");
   });
 

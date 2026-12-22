@@ -1,6 +1,6 @@
-import type { PrMap } from "@diffscape/core";
+import { mapStats, statsLine, type PrMap } from "@diffscape/schema";
 import { describe, expect, it } from "vitest";
-import { mapStats, renderSummaryMarkdown, statsLine } from "./summary.js";
+import { renderSummaryMarkdown } from "./summary.js";
 
 const map: PrMap = {
   schema: 1,
