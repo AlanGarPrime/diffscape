@@ -9,7 +9,7 @@ export class FakeGitHub {
   readonly comments: { id: number; body: string }[] = [];
   readonly checkRuns: { id: number; headSha: string; name: string; payload: Record<string, unknown> }[] = [];
   /** Pull requests by number; GET and PATCH /pulls/:number. */
-  readonly pulls = new Map<number, { title: string; body: string | null; headSha: string; headRef: string; baseRef: string }>();
+  readonly pulls = new Map<number, { title: string; body: string | null; headSha: string; headRef: string; baseRef: string; closedAt?: string }>();
   /** Authorization headers seen, for checking that a token was (or was not) sent. */
   readonly authorizations: (string | null)[] = [];
   /** Status to answer for a "METHOD /path" (without query); for simulating failures. */
@@ -31,7 +31,7 @@ export class FakeGitHub {
     if ((match = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(path)) && method === "GET") {
       const [owner, repo] = [match[1]!, match[2]!];
       const head = url.searchParams.get("head") ?? "";
-      const found = [...this.pulls.entries()].filter(([, pull]) => `${owner}:${pull.headRef}` === head);
+      const found = [...this.pulls.entries()].filter(([, pull]) => !pull.closedAt && (head === "" || `${owner}:${pull.headRef}` === head));
       return json(200, found.map(([number]) => this.pullJson(owner, repo, number)));
     }
     if ((match = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(path))) {
@@ -54,6 +54,15 @@ export class FakeGitHub {
     }
     if ((match = /\/contents\/(.+)$/.exec(path))) {
       const file = decodeURIComponent(match[1]!);
+      if (method === "GET" && [...this.files.keys()].some((key) => key.startsWith(`${file}/`))) {
+        const inside = [...this.files].filter(([key]) => key.startsWith(`${file}/`));
+        return json(200, inside.map(([key, stored]) => ({ name: key.slice(file.length + 1), sha: stored.sha })));
+      }
+      if (method === "DELETE") {
+        if (this.files.get(file)?.sha !== body["sha"]) return json(409, { message: "sha mismatch" });
+        this.files.delete(file);
+        return json(200, {});
+      }
       if (method === "GET") {
         const stored = this.files.get(file);
         return stored ? json(200, { sha: stored.sha }) : json(404, {});
@@ -105,7 +114,8 @@ export class FakeGitHub {
       title: pull.title,
       body: pull.body,
       html_url: `https://github.example/${owner}/${repo}/pull/${number}`,
-      state: "open",
+      state: pull.closedAt ? "closed" : "open",
+      closed_at: pull.closedAt ?? null,
       head: { sha: pull.headSha, ref: pull.headRef },
       base: { ref: pull.baseRef },
     };

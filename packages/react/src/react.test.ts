@@ -45,6 +45,23 @@ describe("ChangeMap", () => {
     expect(hrefs.some((href) => href?.startsWith("https://github.com/acme/app/pull/7/files#diff-"))).toBe(true);
   });
 
+  it("lights up a module's files and describes it", async () => {
+    const files: PrMap["files"] = [
+      { path: "src/engine.ts", status: "modified", module: "engine" },
+      { path: "src/ui.ts", status: "impacted", module: "ui" },
+    ];
+    await render(createElement(ChangeMap, { map: { ...map, files, modules: [{ id: "engine", title: "Audio <engine>", description: "Owns it." }, { id: "ui", title: "UI" }] } }));
+    const chip = shadow().querySelector<HTMLElement>('[data-module="engine"]')!;
+    expect(chip.textContent).toBe("Audio <engine> 1");
+    const lit = (): (string | null)[] => [...shadow().querySelectorAll(".node.file.hl")].map((node) => node.getAttribute("data-id"));
+    chip.click();
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(lit()).toEqual(["src/engine.ts"]);
+    expect(shadow().querySelector(".pa-panel")!.textContent).toContain("Owns it.");
+    chip.click();
+    expect(lit()).toEqual([]);
+  });
+
   it("switches the theme without redrawing", async () => {
     await render(createElement(ChangeMap, { map }));
     const drawn = shadow().querySelector<HTMLElement>(".pa")!;

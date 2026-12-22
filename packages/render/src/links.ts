@@ -2,26 +2,35 @@ import type { FileStatus, PrMap } from "@diffscape/core";
 import type { FileLinks } from "./model.js";
 import { sha256 } from "./sha256.js";
 
+const PUBLIC_ROOT = { github: "https://github.com", gitlab: "https://gitlab.com", bitbucket: "https://bitbucket.org" };
+
 /** Links to each file's diff in the pull request and to the file itself, when the host is known. */
 export function computeLinks(map: PrMap): Record<string, FileLinks> {
   const { provider, owner, name } = map.repo;
   if (!owner || !name || provider === "local") return {};
   const links: Record<string, FileLinks> = {};
+  const { webUrl } = map.repo;
+  const root = `${webUrl ?? PUBLIC_ROOT[provider]}/${owner}/${name}`;
   for (const file of map.files) {
     const sha = file.status === "deleted" ? map.base.sha : map.head.sha;
     const path = file.path.split("/").map(encodeURIComponent).join("/");
     const changed = isChange(file.status);
     const entry: FileLinks = {};
     if (provider === "github") {
-      entry.file = `https://github.com/${owner}/${name}/blob/${sha}/${path}`;
+      entry.file = `${root}/blob/${sha}/${path}`;
       // GitHub anchors each file of a PR diff as "diff-" + SHA-256 of its path.
-      if (map.pr && changed) entry.diff = `https://github.com/${owner}/${name}/pull/${map.pr.number}/files#diff-${sha256(file.path)}`;
+      if (map.pr && changed) entry.diff = `${root}/pull/${map.pr.number}/files#diff-${sha256(file.path)}`;
     } else if (provider === "gitlab") {
-      entry.file = `https://gitlab.com/${owner}/${name}/-/blob/${sha}/${path}`;
-      if (map.pr && changed) entry.diff = `https://gitlab.com/${owner}/${name}/-/merge_requests/${map.pr.number}/diffs`;
+      entry.file = `${root}/-/blob/${sha}/${path}`;
+      if (map.pr && changed) entry.diff = `${root}/-/merge_requests/${map.pr.number}/diffs`;
+    } else if (webUrl) {
+      // Bitbucket Server and Data Center lay their addresses out differently from bitbucket.org.
+      const server = `${webUrl}/projects/${owner}/repos/${name}`;
+      entry.file = `${server}/browse/${path}?at=${sha}`;
+      if (map.pr && changed) entry.diff = `${server}/pull-requests/${map.pr.number}/diff#${path}`;
     } else {
-      entry.file = `https://bitbucket.org/${owner}/${name}/src/${sha}/${path}`;
-      if (map.pr && changed) entry.diff = `https://bitbucket.org/${owner}/${name}/pull-requests/${map.pr.number}/diff#chg-${path}`;
+      entry.file = `${root}/src/${sha}/${path}`;
+      if (map.pr && changed) entry.diff = `${root}/pull-requests/${map.pr.number}/diff#chg-${path}`;
     }
     links[file.path] = entry;
   }

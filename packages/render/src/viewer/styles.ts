@@ -1,19 +1,23 @@
 const DARK = `
+  color-scheme: dark;
   --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --panel: #151b23;
   --added: #3fb950; --added-bg: #12261e; --modified: #4493f8; --modified-bg: #121d2f;
   --deleted: #f85149; --deleted-bg: #25171c; --renamed: #ab7df8; --renamed-bg: #1f1a2e;
   --impacted: #768390; --context: #4d5560; --arc: #656c76; --mixed: #db6d28;
   --api: #d29922; --api-bg: #272115; --focus: #4493f8;
+  --m1: #f07b2f; --m2: #4a9fd8; --m3: #1fb58a; --m4: #e08bb8; --m5: #d9ab1c; --m6: #8fcdf2; --m7: #a99bd6; --m0: #768390;
 `;
 
 /** Styles of the viewer; injected into its shadow root, so they never leak into a host page. */
 export const STYLES = `
 :host { display: block; height: 100%; }
 .pa {
+  color-scheme: light;
   --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --panel: #f6f8fa;
   --added: #1a7f37; --added-bg: #dafbe1; --modified: #0969da; --modified-bg: #ddf4ff;
   --deleted: #cf222e; --deleted-bg: #ffebe9; --renamed: #8250df; --renamed-bg: #fbefff;
   --impacted: #8c959f; --context: #b7bfc7; --arc: #8c959f; --mixed: #bc4c00;
+  --m1: #d55e00; --m2: #0072b2; --m3: #007a5a; --m4: #b0588a; --m5: #a07800; --m6: #2f9bd6; --m7: #6b5b95; --m0: #8c959f;
   --api: #9a6700; --api-bg: #fff8c5; --focus: #0969da;
   display: flex; flex-direction: column; height: 100%; min-height: 320px;
   background: var(--bg); color: var(--fg);
@@ -41,6 +45,11 @@ button.pa-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-throu
 .pa-dot.renamed { background: var(--renamed-bg); border-color: var(--renamed); }
 .pa-dot.impacted { border-style: dashed; }
 .pa-dot.context { border-style: dotted; border-color: var(--context); }
+.pa-modules { align-items: center; }
+button.pa-chip[data-module][aria-pressed="false"] { opacity: 1; text-decoration: none; }
+button.pa-chip[data-module][aria-pressed="true"] { border-color: var(--fg); background: var(--panel); font-weight: 600; }
+.pa-mdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `.pa-mdot.m${n} { background: var(--m${n}); } .stripe.m${n} { fill: var(--m${n}); }`).join("\n")}
 .pa-actions { display: flex; gap: 6px; margin-left: auto; }
 .pa-button { padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
   color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }

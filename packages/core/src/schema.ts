@@ -158,6 +158,8 @@ export interface PrMap {
     provider: "github" | "gitlab" | "bitbucket" | "local";
     owner?: string;
     name?: string;
+    /** Web address of a self-hosted server, e.g. `https://git.example.com`; absent for the public hosts. */
+    webUrl?: string;
   };
   pr?: { number: number; title?: string; url?: string };
   /** Compared like a PR diff: changes on `head` since its merge base with `base`. */
