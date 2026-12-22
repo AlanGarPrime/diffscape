@@ -1,10 +1,13 @@
 import type { DiffHunk, Edge, FileNode, FileStatus, PrMap, ReviewGroup } from "@pr-atlas/core";
 import { layoutTree, type Layout, type PlacedNode } from "../layout.js";
-import type { ViewData } from "../model.js";
+import { computeLinks } from "../links.js";
+import type { Theme, ViewData } from "../model.js";
 import { buildTree, folderChain, unchangedFolders, type Tree, type TreeFolder } from "../tree.js";
 import { STYLES } from "./styles.js";
 
-export type { ViewData } from "../model.js";
+export { computeLinks } from "../links.js";
+export { LoadMapError, checkPrMap, loadPrMap, type GitHubSource, type MapSource, type UrlSource } from "../load.js";
+export type { FileLinks, Theme, ViewData } from "../model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Above this many files the viewer starts with unchanged folders collapsed. */
@@ -21,6 +24,8 @@ const STATUS_LABEL: Record<FileStatus, string> = {
 const CHAR_WIDTH = 7.1;
 
 export interface ChangeMapHandle {
+  /** Switches the colours without losing the selection. */
+  setTheme(theme: Theme): void;
   destroy(): void;
 }
 
@@ -30,9 +35,9 @@ export interface ChangeMapHandle {
  */
 export function mountChangeMap(host: HTMLElement, data: ViewData): ChangeMapHandle {
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-  const view = new ChangeMapView(shadow, data);
+  const view = new ChangeMapView(shadow, { ...data, links: data.links ?? computeLinks(data.map) });
   view.render();
-  return { destroy: () => shadow.replaceChildren() };
+  return { setTheme: (theme) => view.setTheme(theme), destroy: () => shadow.replaceChildren() };
 }
 
 class ChangeMapView {
@@ -44,6 +49,7 @@ class ChangeMapView {
   private activeGroup: string | undefined;
   private readonly groupOf = new Map<string, ReviewGroup>();
 
+  private readonly root: HTMLDivElement;
   private readonly canvas: HTMLDivElement;
   private readonly panel: HTMLElement;
   private readonly chips: HTMLDivElement;
@@ -66,6 +72,8 @@ class ChangeMapView {
     const style = document.createElement("style");
     style.textContent = STYLES;
     const root = el("div", "pa");
+    this.root = root;
+    this.setTheme(data.theme ?? "auto");
     const header = el("header", "pa-header");
     this.chips = el("div", "pa-chips");
     this.canvas = el("div", "pa-canvas");
@@ -85,6 +93,10 @@ class ChangeMapView {
         this.refreshSelection();
       }
     });
+  }
+
+  setTheme(theme: Theme): void {
+    this.root.dataset["theme"] = theme;
   }
 
   render(): void {

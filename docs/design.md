@@ -281,8 +281,10 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
   artifact linked from the PR comment; works offline from disk.
 - Mermaid preview for the PR comment: changed files grouped by folder, new dependencies bold,
   removed ones dotted, impacted files when they fit; at most 30 files, the rest summarised.
-- `@pr-atlas/react` — React component plus a loader for the data branch, for the owner's
-  React-based project-management system.
+- `@pr-atlas/react` — `<ChangeMap>` (a thin wrapper that mounts the viewer in an effect) and
+  `usePrMap`, for the owner's React-based project-management system. The loader and the links to
+  the code host live in the viewer package without Node imports, so every other viewer can use
+  them. A host app sets the colours with `theme`; without it they follow the system.
 - Chrome/Edge extension (Manifest V3) — adds a "Change map" view to GitHub PR pages.
 
 ### Analysis
@@ -318,7 +320,7 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | `action.yml` — composite GitHub Action | stage 3 |
 | Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/pr-atlas.mjs`) | stage 4: `pr-atlas:pr`, `pr-atlas:init`, `pr-atlas:describe` |
 | `extension/` — Chrome/Edge | planned, stage 5 |
-| `@pr-atlas/react` | planned, stage 6 |
+| `@pr-atlas/react` ([packages/react](../packages/react)) | stage 6: component and loader; not published |
 
 ## Roadmap
 
@@ -330,8 +332,8 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
 | 3 ✅ | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (verified on the pilot's PR #2) |
 | 4a ✅ | Plugin with the `pr-atlas:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order (pr-atlas PR #7, pilot PR #5; released in 0.2.0) |
-| 4b | `init`, `modules`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module |
-| 5 | Chrome/Edge extension | The map shows on the GitHub PR page |
+| 4b ✅ | `init`, `modules`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module (pilot PR #5; released in 0.3.0) |
+| 5 (postponed) | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
 | 7 | Python, C#, Go | Maps for projects in those languages |
 
@@ -339,13 +341,16 @@ Stages 0–4 make the first usable version.
 
 ## Open questions
 
-- npm org `@pr-atlas` must be created by the owner before the first publish.
+- **npm names.** The scope `@pr-atlas` belongs to another project (priority3/pr-atlas, published
+  since 2026-08-27; checked on 2026-12-22), so the packages need other names before the first
+  publish. The workspace keeps the current names until the owner decides.
 - Links in the viewer assume github.com / gitlab.com / bitbucket.org; self-hosted instances
   get no links yet (the map would need the host).
 - `gh` CLI is not installed on the owner's machine: `intent write` needs it or a token
   (`GITHUB_TOKEN`/`GH_TOKEN`); without either the skill hands over the block or a prefilled
   new-PR link.
-- How the React project-management system authenticates to GitHub (stage 6).
+- How the React project-management system authenticates to GitHub: the recommended way for
+  private repositories is its backend fetching the map (`usePrMap({ url })`).
 
 ## Prior art
 

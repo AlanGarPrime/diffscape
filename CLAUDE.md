@@ -49,6 +49,9 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
   viewer builds DOM with `textContent`/`setAttribute`, never `innerHTML`: paths and titles
   come from other people's repositories. It lives in a shadow root; styles are in
   [styles.ts](packages/render/src/viewer/styles.ts) with light/dark CSS variables.
+- `packages/react` is browser code too: import only types from core (its code needs Node) and
+  values from `@pr-atlas/render/viewer`. React is a peer dependency. Test it like a consumer
+  after changing exports: `pnpm pack` core, render and react into a small Vite app.
 - `packages/github` is the only code that talks to a code host. It uses the built-in `fetch`
   (no Octokit). Tests run against [FakeGitHub](packages/github/src/test-utils/fake-github.ts),
   an in-memory API; extend it when publishing uses a new endpoint. Tokens come only from the
@@ -108,5 +111,6 @@ Versioning with changesets: each user-visible change gets a `.changeset/*.md` fi
    (`git tag -f vX <sha>`, `git push origin vX.Y.Z`, `git push -f origin vX`). Projects use
    `AlanGarPrime/pr-atlas@vX`, so moving `vX` is the moment a release reaches them — never
    move it to untested code. Ask the owner before pushing tags.
-3. npm: `pnpm release` builds and publishes — not used yet; the npm org `@pr-atlas` still
-   has to be created by the owner.
+3. npm: `pnpm release` builds and publishes — not used yet; the scope
+   `@pr-atlas` belongs to someone else on npm, so the packages must be renamed first (see the
+   open questions in docs/design.md). Never install `@pr-atlas/*` from the registry.

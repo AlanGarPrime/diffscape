@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { FileStatus, PrMap } from "@pr-atlas/core";
-import type { FileLinks, ViewData } from "./model.js";
+import type { PrMap } from "@pr-atlas/core";
+import { computeLinks } from "./links.js";
+import type { ViewData } from "./model.js";
 
 export interface RenderHtmlOptions {
   /** Page and header title. Default: built from the repository and the PR. */
@@ -41,32 +41,6 @@ export async function renderHtml(map: PrMap, options: RenderHtmlOptions = {}): P
   ].join("\n");
 }
 
-/** Links to each file's diff in the pull request and to the file itself, when the host is known. */
-export function computeLinks(map: PrMap): Record<string, FileLinks> {
-  const { provider, owner, name } = map.repo;
-  if (!owner || !name || provider === "local") return {};
-  const links: Record<string, FileLinks> = {};
-  for (const file of map.files) {
-    const sha = file.status === "deleted" ? map.base.sha : map.head.sha;
-    const path = file.path.split("/").map(encodeURIComponent).join("/");
-    const changed = isChange(file.status);
-    const entry: FileLinks = {};
-    if (provider === "github") {
-      entry.file = `https://github.com/${owner}/${name}/blob/${sha}/${path}`;
-      // GitHub anchors each file of a PR diff as "diff-" + SHA-256 of its path.
-      if (map.pr && changed) entry.diff = `https://github.com/${owner}/${name}/pull/${map.pr.number}/files#diff-${sha256(file.path)}`;
-    } else if (provider === "gitlab") {
-      entry.file = `https://gitlab.com/${owner}/${name}/-/blob/${sha}/${path}`;
-      if (map.pr && changed) entry.diff = `https://gitlab.com/${owner}/${name}/-/merge_requests/${map.pr.number}/diffs`;
-    } else {
-      entry.file = `https://bitbucket.org/${owner}/${name}/src/${sha}/${path}`;
-      if (map.pr && changed) entry.diff = `https://bitbucket.org/${owner}/${name}/pull-requests/${map.pr.number}/diff#chg-${path}`;
-    }
-    links[file.path] = entry;
-  }
-  return links;
-}
-
 /** dist/viewer.bundle.js — next to this file when built, one level up when run from sources (tests). */
 async function readViewerBundle(): Promise<string> {
   for (const candidate of ["./viewer.bundle.js", "../dist/viewer.bundle.js"]) {
@@ -94,12 +68,4 @@ function jsonForScript(data: unknown): string {
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-function sha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
-}
-
-function isChange(status: FileStatus): boolean {
-  return status === "added" || status === "modified" || status === "deleted" || status === "renamed";
 }
