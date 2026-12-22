@@ -1,3 +1,11 @@
+const DARK = `
+  --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --panel: #151b23;
+  --added: #3fb950; --added-bg: #12261e; --modified: #4493f8; --modified-bg: #121d2f;
+  --deleted: #f85149; --deleted-bg: #25171c; --renamed: #ab7df8; --renamed-bg: #1f1a2e;
+  --impacted: #768390; --context: #4d5560; --arc: #656c76; --mixed: #db6d28;
+  --api: #d29922; --api-bg: #272115; --focus: #4493f8;
+`;
+
 /** Styles of the viewer; injected into its shadow root, so they never leak into a host page. */
 export const STYLES = `
 :host { display: block; height: 100%; }
@@ -12,14 +20,9 @@ export const STYLES = `
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  .pa {
-    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --panel: #151b23;
-    --added: #3fb950; --added-bg: #12261e; --modified: #4493f8; --modified-bg: #121d2f;
-    --deleted: #f85149; --deleted-bg: #25171c; --renamed: #ab7df8; --renamed-bg: #1f1a2e;
-    --impacted: #768390; --context: #4d5560; --arc: #656c76; --mixed: #db6d28;
-    --api: #d29922; --api-bg: #272115; --focus: #4493f8;
-  }
+  .pa:not([data-theme="light"]) {${DARK}}
 }
+.pa[data-theme="dark"] {${DARK}}
 .pa * { box-sizing: border-box; }
 .pa-header { padding: 12px 16px 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .pa-title { font-size: 16px; font-weight: 600; margin: 0; }

@@ -8,6 +8,8 @@ export default defineConfig({
     // Tests run against workspace sources, so they do not need a build first.
     alias: {
       "@pr-atlas/core": source("./packages/core/src/index.ts"),
+      // Before the plain name: an alias matches prefixes, and the first match wins.
+      "@pr-atlas/render/viewer": source("./packages/render/src/viewer/mount.ts"),
       "@pr-atlas/render": source("./packages/render/src/index.ts"),
       "@pr-atlas/github": source("./packages/github/src/index.ts"),
     },

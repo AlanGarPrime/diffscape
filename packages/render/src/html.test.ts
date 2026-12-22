@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { PrMap } from "@pr-atlas/core";
 import { describe, expect, it } from "vitest";
-import { computeLinks, renderHtml } from "./html.js";
+import { renderHtml } from "./html.js";
+import { computeLinks } from "./links.js";
 
 function sampleMap(overrides: Partial<PrMap> = {}): PrMap {
   return {

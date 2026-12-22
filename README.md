@@ -107,6 +107,7 @@ pnpm test    # vitest
 | --- | --- | --- |
 | `@pr-atlas/core` | [packages/core](packages/core) | Data contracts and analysis engine |
 | `@pr-atlas/render` | [packages/render](packages/render) | HTML page, browser viewer, Mermaid preview, summary |
+| `@pr-atlas/react` | [packages/react](packages/react) | React component and loader for published maps |
 | `@pr-atlas/github` | [packages/github](packages/github) | Pull request events, publishing to GitHub |
 | `pr-atlas` | [packages/cli](packages/cli) | Command-line interface |
 | Claude Code plugin | [.claude-plugin](.claude-plugin), [skills](skills), [scripts/pr-atlas.mjs](scripts/pr-atlas.mjs) | Skills and the launcher they run |
