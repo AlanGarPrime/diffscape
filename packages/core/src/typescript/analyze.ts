@@ -4,6 +4,7 @@ import { posix } from "node:path";
 import ts from "typescript6";
 import type { EdgeKind, SymbolKind } from "@diffscape/schema";
 import type { Snapshot } from "../snapshot.js";
+import { WorkspacePackages } from "./workspace.js";
 
 /** Virtual absolute root under which snapshot paths are presented to the compiler. */
 const ROOT = "/repo";
@@ -79,6 +80,7 @@ export interface FileAnalysis {
 export function analyzeTypeScript(snapshot: Snapshot): Map<string, FileAnalysis> {
   const fs = new VirtualFs(snapshot);
   const projects = new ProjectConfigs(snapshot, fs);
+  const workspace = new WorkspacePackages(snapshot);
   const result = new Map<string, FileAnalysis>();
 
   for (const path of [...snapshot.files].sort()) {
@@ -90,7 +92,7 @@ export function analyzeTypeScript(snapshot: Snapshot): Map<string, FileAnalysis>
     const config = projects.configFor(path);
     const imports: ImportRef[] = [];
     for (const raw of collectImports(source)) {
-      const to = resolveImport(raw.specifier, path, config, fs);
+      const to = resolveImport(raw.specifier, path, config, fs) ?? workspace.resolve(raw.specifier);
       if (to !== undefined && to !== path) {
         imports.push({ to, kind: raw.kind, names: raw.names, bindings: raw.bindings, ...(raw.reExports ? { reExports: raw.reExports } : {}) });
       }

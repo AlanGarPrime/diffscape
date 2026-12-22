@@ -322,6 +322,10 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
   a native compiler without the classic in-process JS API, so analysis uses TypeScript 6.x,
   installed under the alias `typescript6` so it never collides with a project's own
   TypeScript. The repo itself builds with TypeScript 7.
+- Imports of packages from the same repository (`@scope/pkg`, pnpm, npm or yarn workspaces) are
+  resolved by their `package.json` ([workspace.ts](../packages/core/src/typescript/workspace.ts)):
+  node_modules and build output are not in git, so an entry such as `./dist/index.js` is traced
+  to its source by the usual folder names (`src/`, `source/`, `lib/`, the package itself).
 - Changed symbols: each export's **definition** is fingerprinted — its own declaration plus
   every private (non-exported, non-imported) top-level declaration it uses, transitively.
   A change in a private helper, or in the class behind `export const engine = new Engine()`,
