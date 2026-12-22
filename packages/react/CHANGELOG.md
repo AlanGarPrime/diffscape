@@ -1,5 +1,12 @@
 # @diffscape/react
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [eefd3a8]
+  - @diffscape/render@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

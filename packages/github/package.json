@@ -1,6 +1,6 @@
 {
   "name": "@diffscape/github",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "GitHub adapter for diffscape: pull request events, data branch, PR comment, check run",
   "license": "MIT",
   "type": "module",
