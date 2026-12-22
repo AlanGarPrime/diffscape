@@ -1,6 +1,6 @@
 {
   "name": "diffscape",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Change maps for reviewing large, AI-written pull requests",
   "license": "MIT",
   "type": "module",

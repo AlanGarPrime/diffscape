@@ -103,8 +103,9 @@ a new schema version, a reader that still accepts the old one, and a changeset.
 ## Releases
 
 Versioning with changesets: each user-visible change gets a `.changeset/*.md` file
-(`pnpm changeset`). All packages share one version (`linked` in
-[.changeset/config.json](.changeset/config.json)), and the GitHub Action is released with it:
+(`pnpm changeset`). Packages released together get the same version (`linked` in
+[.changeset/config.json](.changeset/config.json)); one without changes keeps its old version
+and is not published again. The GitHub Action is released with them:
 
 1. Branch `release/vX.Y.Z` from main, run `pnpm release:version` (`changeset version` bumps
    versions, writes the CHANGELOG.md files and removes the consumed changesets; then the
@@ -114,6 +115,8 @@ Versioning with changesets: each user-visible change gets a `.changeset/*.md` fi
    (`git tag -f vX <sha>`, `git push origin vX.Y.Z`, `git push -f origin vX`). Projects use
    `AlanGarPrime/diffscape@vX`, so moving `vX` is the moment a release reaches them — never
    move it to untested code. Ask the owner before pushing tags.
-3. npm: `pnpm release` builds and publishes — not used yet. The owner
-   holds the npm org `diffscape`; signing in and confirming a publish are theirs to do. The
-   project was called pr-atlas until 0.3.0 (changelogs keep the old name).
+3. npm, from `main` at the tag: `pnpm run clean`, `pnpm build`,
+   `pnpm -r publish --access public` (skips versions that are already on npm). The owner
+   holds the npm org `diffscape`; signing in and confirming a publish are theirs to do. Do not
+   build or switch branches in this folder meanwhile. The project was called pr-atlas until
+   0.3.0 (changelogs keep the old name).

@@ -1,6 +1,6 @@
 {
   "name": "@diffscape/render",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Renders diffscape change maps: interactive single-file HTML, browser viewer, Mermaid preview",
   "license": "MIT",
   "type": "module",
