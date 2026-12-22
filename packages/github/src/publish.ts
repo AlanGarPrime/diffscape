@@ -1,11 +1,11 @@
-import type { PrMap } from "@pr-atlas/core";
-import { mapStats, renderSummaryMarkdown, statsLine } from "@pr-atlas/render";
+import type { PrMap } from "@diffscape/core";
+import { mapStats, renderSummaryMarkdown, statsLine } from "@diffscape/render";
 import { GitHubError, encodePath, type GitHubClient } from "./client.js";
 
-/** Hidden marker that identifies pr-atlas's own comment, so it is updated instead of repeated. */
-export const COMMENT_MARKER = "<!-- pr-atlas:comment -->";
-export const DEFAULT_DATA_BRANCH = "pr-atlas-data";
-const CHECK_NAME = "pr-atlas";
+/** Hidden marker that identifies diffscape's own comment, so it is updated instead of repeated. */
+export const COMMENT_MARKER = "<!-- diffscape:comment -->";
+export const DEFAULT_DATA_BRANCH = "diffscape-data";
+const CHECK_NAME = "diffscape";
 /** GitHub limits comment bodies and check-run summaries to 65 536 characters. */
 const MAX_TEXT = 65_000;
 const MAX_ANNOTATIONS = 50;
@@ -24,7 +24,7 @@ export interface PublishOptions {
   comment?: boolean;
   /** Create a check run. Default true. */
   check?: boolean;
-  /** Branch for `prs/<number>.json`; false to skip. Default "pr-atlas-data". */
+  /** Branch for `prs/<number>.json`; false to skip. Default "diffscape-data". */
   dataBranch?: string | false;
   toolVersion: string;
 }
@@ -86,7 +86,7 @@ export async function publishMap(
 
 /** The PR comment: marker, summary, footer. */
 export function commentBody(map: PrMap, options: Pick<PublishOptions, "mapUrl" | "toolVersion">): string {
-  const footer = `<sub>Updated for ${map.head.sha.slice(0, 7)} by pr-atlas ${options.toolVersion}.</sub>`;
+  const footer = `<sub>Updated for ${map.head.sha.slice(0, 7)} by diffscape ${options.toolVersion}.</sub>`;
   const summary = renderSummaryMarkdown(map, options.mapUrl ? { mapUrl: options.mapUrl } : {});
   return clip(`${COMMENT_MARKER}\n${summary}\n${footer}\n`);
 }
@@ -160,7 +160,7 @@ export function annotations(map: PrMap): CheckAnnotation[] {
 }
 
 /**
- * Updates this commit's pr-atlas check run if there is one (a PR edit reruns the workflow on
+ * Updates this commit's diffscape check run if there is one (a PR edit reruns the workflow on
  * the same commit), otherwise creates it.
  */
 async function upsertCheckRun(
@@ -204,10 +204,10 @@ async function upsertComment(
 }
 
 const DATA_README = [
-  "# pr-atlas data",
+  "# diffscape data",
   "",
-  "Change maps of pull requests, written by the pr-atlas GitHub Action: one JSON file per pull",
-  "request in `prs/`. Read by the pr-atlas browser extension and embedded viewers.",
+  "Change maps of pull requests, written by the diffscape GitHub Action: one JSON file per pull",
+  "request in `prs/`. Read by the diffscape browser extension and embedded viewers.",
   "",
   "This branch has no code and is never merged.",
   "",
@@ -231,7 +231,7 @@ async function writeDataFile(
       tree: [{ path: "README.md", mode: "100644", type: "blob", content: DATA_README }],
     });
     const commit = await client.request<{ sha: string }>("POST", `${repo}/git/commits`, {
-      message: "Start the pr-atlas data branch",
+      message: "Start the diffscape data branch",
       tree: tree.data.sha,
       parents: [],
     });

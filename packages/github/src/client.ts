@@ -44,7 +44,7 @@ export class GitHubClient {
   ): Promise<GitHubResponse<T>> {
     const headers: Record<string, string> = {
       Accept: "application/vnd.github+json",
-      "User-Agent": "pr-atlas",
+      "User-Agent": "diffscape",
     };
     if (this.options.token) headers["Authorization"] = `Bearer ${this.options.token}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";

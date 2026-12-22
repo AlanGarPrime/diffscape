@@ -4,7 +4,7 @@ import type { ModuleSummary } from "./schema.js";
 /**
  * Module descriptions live in the project repository, one Markdown file per module:
  *
- *     .pr-atlas/modules/audio-engine.md
+ *     .diffscape/modules/audio-engine.md
  *     ---
  *     id: audio-engine
  *     title: Audio engine
@@ -18,7 +18,7 @@ import type { ModuleSummary } from "./schema.js";
  * lines (or `[a, b]`). A file belongs to the module whose matching pattern is the most
  * specific (the longest fixed part before the first wildcard).
  */
-export const MODULES_DIR = ".pr-atlas/modules";
+export const MODULES_DIR = ".diffscape/modules";
 
 /** Longest module description kept in a map (the files themselves may say more). */
 const MAX_SUMMARY = 400;

@@ -1,5 +1,5 @@
 /**
- * An in-memory stand-in for the parts of the GitHub REST API that pr-atlas uses, so publishing
+ * An in-memory stand-in for the parts of the GitHub REST API that diffscape uses, so publishing
  * can be tested end to end without the network.
  */
 export class FakeGitHub {

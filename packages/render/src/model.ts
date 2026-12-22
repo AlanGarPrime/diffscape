@@ -1,4 +1,4 @@
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 
 /** Links shown for a file in the viewer. */
 export interface FileLinks {

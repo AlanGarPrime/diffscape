@@ -23,13 +23,13 @@ importers:
 
   packages/cli:
     dependencies:
-      '@pr-atlas/core':
+      '@diffscape/core':
         specifier: workspace:*
         version: link:../core
-      '@pr-atlas/github':
+      '@diffscape/github':
         specifier: workspace:*
         version: link:../github
-      '@pr-atlas/render':
+      '@diffscape/render':
         specifier: workspace:*
         version: link:../render
 
@@ -41,19 +41,19 @@ importers:
 
   packages/github:
     dependencies:
-      '@pr-atlas/core':
+      '@diffscape/core':
         specifier: workspace:*
         version: link:../core
-      '@pr-atlas/render':
+      '@diffscape/render':
         specifier: workspace:*
         version: link:../render
 
   packages/react:
     dependencies:
-      '@pr-atlas/core':
+      '@diffscape/core':
         specifier: workspace:*
         version: link:../core
-      '@pr-atlas/render':
+      '@diffscape/render':
         specifier: workspace:*
         version: link:../render
     devDependencies:
@@ -75,7 +75,7 @@ importers:
 
   packages/render:
     dependencies:
-      '@pr-atlas/core':
+      '@diffscape/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:

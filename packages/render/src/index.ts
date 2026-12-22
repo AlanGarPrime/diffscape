@@ -1,4 +1,4 @@
-// Node entry: HTML and Mermaid rendering. Browsers import "@pr-atlas/render/viewer" instead.
+// Node entry: HTML and Mermaid rendering. Browsers import "@diffscape/render/viewer" instead.
 export { renderHtml, type RenderHtmlOptions } from "./html.js";
 export { computeLinks } from "./links.js";
 export { renderMermaid, renderMermaidMarkdown, type MermaidOptions } from "./mermaid.js";

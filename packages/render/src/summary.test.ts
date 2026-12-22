@@ -1,10 +1,10 @@
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { mapStats, renderSummaryMarkdown, statsLine } from "./summary.js";
 
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "github", owner: "acme", name: "app" },
   base: { sha: "b" },
   head: { sha: "a" },
@@ -47,7 +47,7 @@ describe("summary", () => {
 
   it("renders the numbers, review order, API changes and a collapsed preview", () => {
     const text = renderSummaryMarkdown({ ...map, intentStale: true }, { mapUrl: "https://example.com/map" });
-    expect(text).toContain("**pr-atlas** · 3 changed files");
+    expect(text).toContain("**diffscape** · 3 changed files");
     expect(text).toContain("[Open the interactive change map](https://example.com/map)");
     expect(text).toContain("> The review order was written for an earlier commit");
     expect(text.indexOf("1. **Math**")).toBeLessThan(text.indexOf("2. **UI &lt;b&gt;**"));

@@ -1,4 +1,4 @@
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 
 /** The schema version this viewer reads. A literal: importing it would pull Node code into browsers. */
 const SCHEMA: PrMap["schema"] = 1;
@@ -26,7 +26,7 @@ export interface GitHubSource extends CommonSource {
   /** Pull request number. */
   number: number;
   token?: string;
-  /** Default: pr-atlas-data. */
+  /** Default: diffscape-data. */
   branch?: string;
   /** REST root, for GitHub Enterprise. Default: https://api.github.com. */
   apiUrl?: string;
@@ -53,7 +53,7 @@ export async function loadPrMap(source: MapSource, signal?: AbortSignal): Promis
     url = source.url;
   } else {
     const root = (source.apiUrl ?? "https://api.github.com").replace(/\/+$/, "");
-    const branch = encodeURIComponent(source.branch ?? "pr-atlas-data");
+    const branch = encodeURIComponent(source.branch ?? "diffscape-data");
     url = `${root}/repos/${encodeURIComponent(source.owner)}/${encodeURIComponent(source.repo)}/contents/prs/${source.number}.json?ref=${branch}`;
     headers["Accept"] = "application/vnd.github.raw+json";
     if (source.token) headers["Authorization"] = `Bearer ${source.token}`;
@@ -81,7 +81,7 @@ export async function loadPrMap(source: MapSource, signal?: AbortSignal): Promis
 export function checkPrMap(data: unknown): PrMap {
   const map = data as Partial<PrMap> | null;
   if (typeof map !== "object" || map === null || !Array.isArray(map.files) || !Array.isArray(map.edges)) {
-    throw new LoadMapError("The data is not a pr-atlas change map");
+    throw new LoadMapError("The data is not a diffscape change map");
   }
   if (map.schema !== SCHEMA) {
     throw new LoadMapError(`Change map schema ${JSON.stringify(map.schema)} is not supported, expected ${SCHEMA}`);

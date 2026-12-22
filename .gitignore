@@ -3,4 +3,4 @@ dist/
 *.tsbuildinfo
 coverage/
 .DS_Store
-.pr-atlas-build.lock/
+.diffscape-build.lock/

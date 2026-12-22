@@ -1,5 +1,5 @@
-# pr-atlas maps its own pull requests, using the action from the PR's own code.
-name: pr-atlas
+# diffscape maps its own pull requests, using the action from the PR's own code.
+name: diffscape
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
   checks: write
 
 concurrency:
-  group: pr-atlas-${{ github.event.pull_request.number }}
+  group: diffscape-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:

@@ -1,4 +1,4 @@
-name: pr-atlas
+name: diffscape
 description: Change map of a pull request — a PR comment with a preview, a Checks summary and an interactive HTML map.
 author: Alexander Garkavenko
 branding:
@@ -7,7 +7,7 @@ branding:
 
 # Use on `pull_request` events, after actions/checkout with `fetch-depth: 0`.
 # The job needs `contents: write` (data branch), `pull-requests: write` (comment) and
-# `checks: write` (check run). See templates/github/pr-atlas.yml.
+# `checks: write` (check run). See templates/github/diffscape.yml.
 
 inputs:
   token:
@@ -27,7 +27,7 @@ inputs:
     default: "true"
   data-branch:
     description: Branch for prs/<number>.json, read by the browser extension; empty to skip.
-    default: pr-atlas-data
+    default: diffscape-data
   retention-days:
     description: Days to keep the HTML map artifact.
     default: "30"
@@ -50,10 +50,10 @@ runs:
       if: github.event_name != 'pull_request'
       shell: bash
       run: |
-        echo "::error::pr-atlas runs on pull_request events, not $GITHUB_EVENT_NAME"
+        echo "::error::diffscape runs on pull_request events, not $GITHUB_EVENT_NAME"
         exit 1
 
-    # pr-atlas is not on npm yet: build it from the action's own checkout.
+    # diffscape is not on npm yet: build it from the action's own checkout.
     - uses: pnpm/action-setup@v6
       with:
         version: 11.20.0
@@ -64,7 +64,7 @@ runs:
       with:
         node-version: 24
 
-    - name: Build pr-atlas
+    - name: Build diffscape
       shell: bash
       working-directory: ${{ github.action_path }}
       run: |
@@ -79,9 +79,9 @@ runs:
         MAX_DIFF_LINES: ${{ inputs.max-diff-lines }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
-        out="$RUNNER_TEMP/pr-atlas"
+        out="$RUNNER_TEMP/diffscape"
         mkdir -p "$out"
-        html="$out/pr-atlas-pr-$PR_NUMBER.html"
+        html="$out/diffscape-pr-$PR_NUMBER.html"
         node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" pr \
           --event "$GITHUB_EVENT_PATH" \
           --impact-depth "$IMPACT_DEPTH" \

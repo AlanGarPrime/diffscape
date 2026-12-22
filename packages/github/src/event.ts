@@ -1,4 +1,4 @@
-/** What pr-atlas needs from a GitHub `pull_request` event. */
+/** What diffscape needs from a GitHub `pull_request` event. */
 export interface PullRequestContext {
   owner: string;
   repo: string;
@@ -26,7 +26,7 @@ export class EventError extends Error {
 export function readPullRequestEvent(payload: unknown): PullRequestContext {
   const pr = field(payload, "pull_request");
   if (!isRecord(pr)) {
-    throw new EventError("Not a pull_request event: run pr-atlas on `pull_request` (types opened, synchronize, reopened, edited)");
+    throw new EventError("Not a pull_request event: run diffscape on `pull_request` (types opened, synchronize, reopened, edited)");
   }
   const base = record(pr, "base");
   const head = record(pr, "head");

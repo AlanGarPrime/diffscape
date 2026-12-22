@@ -25,8 +25,8 @@ describe("git output parsing", () => {
 
 describe("parseRemote", () => {
   it.each([
-    ["git@github.com:AlanGarPrime/pr-atlas.git", { provider: "github", owner: "AlanGarPrime", name: "pr-atlas" }],
-    ["https://github.com/AlanGarPrime/pr-atlas", { provider: "github", owner: "AlanGarPrime", name: "pr-atlas" }],
+    ["git@github.com:AlanGarPrime/diffscape.git", { provider: "github", owner: "AlanGarPrime", name: "diffscape" }],
+    ["https://github.com/AlanGarPrime/diffscape", { provider: "github", owner: "AlanGarPrime", name: "diffscape" }],
     ["https://user@bitbucket.org/team/app.git", { provider: "bitbucket", owner: "team", name: "app" }],
     ["ssh://git@gitlab.example.com:2222/group/sub/app.git", { provider: "gitlab", owner: "group/sub", name: "app" }],
     ["https://git.internal.example/acme/app.git", { provider: "local", owner: "acme", name: "app" }],

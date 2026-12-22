@@ -1,5 +1,5 @@
 /**
- * Data contracts of pr-atlas.
+ * Data contracts of diffscape.
  *
  * These types describe JSON that leaves this repository: it is written by CI in other
  * projects and read by the renderer, the browser extension and embedded components.
@@ -93,7 +93,7 @@ export interface FileNode {
   previousPath?: string;
   /** Language id, e.g. `typescript`. Absent for files outside dependency analysis. */
   language?: string;
-  /** Id of the module from `.pr-atlas/modules/` that owns this file. */
+  /** Id of the module from `.diffscape/modules/` that owns this file. */
   module?: string;
   /** Lines added / removed; only for changed files. */
   additions?: number;
@@ -124,7 +124,7 @@ export interface Edge {
   change?: "added" | "removed";
 }
 
-/** A module of the project, as described in `.pr-atlas/modules/<id>.md`. */
+/** A module of the project, as described in `.diffscape/modules/<id>.md`. */
 export interface ModuleSummary {
   id: string;
   title: string;
@@ -153,7 +153,7 @@ export interface CommitRef {
 /** The change map of one pull request at one head commit. */
 export interface PrMap {
   schema: typeof PR_MAP_SCHEMA_VERSION;
-  tool: { name: "pr-atlas"; version: string };
+  tool: { name: "diffscape"; version: string };
   repo: {
     provider: "github" | "gitlab" | "bitbucket" | "local";
     owner?: string;
@@ -172,7 +172,7 @@ export interface PrMap {
   /** What the PR does, in a few sentences, from the intent block. */
   summary?: string;
   /**
-   * The modules files on the map belong to (`FileNode.module`), from `.pr-atlas/modules/` at
+   * The modules files on the map belong to (`FileNode.module`), from `.diffscape/modules/` at
    * the head commit. Absent when the repository describes no modules.
    */
   modules?: ModuleSummary[];
@@ -181,7 +181,7 @@ export interface PrMap {
 }
 
 /**
- * Dependency graph of a whole project at one commit (`pr-atlas index`).
+ * Dependency graph of a whole project at one commit (`diffscape index`).
  * Debugging and skill aid — NOT a versioned contract yet; its shape may change.
  */
 export interface ProjectIndex {
@@ -190,7 +190,7 @@ export interface ProjectIndex {
   edges: Edge[];
 }
 
-/** Semantic layer written by the `pr-atlas:pr` skill into the PR description. */
+/** Semantic layer written by the `diffscape:pr` skill into the PR description. */
 export interface PrIntent {
   schema: typeof INTENT_SCHEMA_VERSION;
   /** Head commit the intent was computed for. */

@@ -1,34 +1,34 @@
 ---
 name: init
-description: Sets a repository up for pr-atlas. Adds the change-map workflow and writes module descriptions (.pr-atlas/modules/*.md) from the code, so the map of every pull request shows which module each file belongs to, and review groups can build on them. Use once per repository, when the user wants pr-atlas, change maps for pull requests, or module descriptions for code review.
+description: Sets a repository up for diffscape. Adds the change-map workflow and writes module descriptions (.diffscape/modules/*.md) from the code, so the map of every pull request shows which module each file belongs to, and review groups can build on them. Use once per repository, when the user wants diffscape, change maps for pull requests, or module descriptions for code review.
 argument-hint: "[--no-workflow]"
 ---
 
-# Set a repository up for pr-atlas
+# Set a repository up for diffscape
 
 Describe the project's modules: what each part is responsible for, which files belong to it,
-and what a reviewer of a change there has to keep in mind. pr-atlas then tags every file on
+and what a reviewer of a change there has to keep in mind. diffscape then tags every file on
 a pull request's change map with its module, lists the modules a PR changes and new
-dependencies between them, and the `pr-atlas:pr` skill uses the descriptions to group changes.
+dependencies between them, and the `diffscape:pr` skill uses the descriptions to group changes.
 
 Arguments: $ARGUMENTS (`--no-workflow`: only the module descriptions, no CI workflow).
 
-**The CLI.** Run it as `node "${CLAUDE_PLUGIN_ROOT}/scripts/pr-atlas.mjs" <command>` (written
-`pr-atlas <command>` below). The first run after the plugin is installed or updated builds it
+**The CLI.** Run it as `node "${CLAUDE_PLUGIN_ROOT}/scripts/diffscape.mjs" <command>` (written
+`diffscape <command>` below). The first run after the plugin is installed or updated builds it
 with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 
 ## 1. Prepare
 
 - Work in the repository root, on a new branch. This skill writes files; tell the user which.
-- If `.pr-atlas/modules/` already holds descriptions, use the `pr-atlas:describe` skill
+- If `.diffscape/modules/` already holds descriptions, use the `diffscape:describe` skill
   instead: it updates them and keeps what people wrote.
-- Run `pr-atlas init` (add `--no-workflow` if asked, or if the repository is not on GitHub).
-  It creates `.pr-atlas/README.md` (the format, for people who edit the files later) and the
-  workflow `.github/workflows/pr-atlas.yml`, and keeps existing files.
+- Run `diffscape init` (add `--no-workflow` if asked, or if the repository is not on GitHub).
+  It creates `.diffscape/README.md` (the format, for people who edit the files later) and the
+  workflow `.github/workflows/diffscape.yml`, and keeps existing files.
 
 ## 2. Survey
 
-`pr-atlas modules` lists the files of HEAD by folder and counts the imports between folders.
+`diffscape modules` lists the files of HEAD by folder and counts the imports between folders.
 Then read what the project says about itself: README, CLAUDE.md or AGENTS.md, architecture
 notes, package manifests and workspace configs. Read the entry points and, in each folder,
 the files many others import (the import counts point at them).
@@ -48,7 +48,7 @@ UI", "Preset import and export". Usually it is a folder or a few related folders
 - `paths`: prefer folder patterns (`src/lib/audio/**`); name single files where a folder mixes
   responsibilities. The most specific pattern wins, so a broad module (`src/lib/**`) can take
   what more specific modules leave.
-- `id`: short kebab-case; the file is `.pr-atlas/modules/<id>.md`.
+- `id`: short kebab-case; the file is `.diffscape/modules/<id>.md`.
 - `title`: a short noun phrase.
 - Description: the first paragraph (1–2 sentences) says what the module is for; it shows on
   the map. Then, in 5–15 lines: the key files and exports; how it connects to other modules
@@ -74,7 +74,7 @@ Owns the single AudioContext and every audio node; the UI talks to it only throu
 Key files: ...
 ```
 
-Run `pr-atlas modules` and fix what it reports until there are no problems, no patterns that
+Run `diffscape modules` and fix what it reports until there are no problems, no patterns that
 match no file, and no source files that no module claims (or only ones you decided to
 leave out). Overlaps are fine when intended: a specific module carving files out of a broad one.
 
@@ -83,7 +83,7 @@ leave out). Overlaps are fine when intended: a specific module carving files out
 Show a table of the modules (id, title, number of files, one line on what it is for), the
 files you left out and why, and the imports between modules from the report as a quick
 check of the boundaries. Do not commit or push without the user's OK. Suggest committing
-`.pr-atlas/` (and the workflow) on a branch and opening a pull request: module descriptions
+`.diffscape/` (and the workflow) on a branch and opening a pull request: module descriptions
 are reviewed like code. Maps show modules for pull requests whose head commit contains the
 descriptions, so branches started earlier show them after merging or rebasing the default
 branch.

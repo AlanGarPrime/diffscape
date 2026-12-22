@@ -1,4 +1,4 @@
-# pr-atlas — design
+# diffscape — design
 
 Status: draft, written after the requirements interview on 2026-12-21. Pilot project:
 [web-audio-api-lab-react](https://github.com/AlanGarPrime/web-audio-api-lab-react).
@@ -28,9 +28,9 @@ Non-goals: replacing code review, judging code quality, running AI in CI.
 | Who builds the graph | Deterministic code (the CLI). AI never decides what links to what |
 | AI in CI | None. CI builds the structural map for every PR, including PRs opened by hand |
 | Semantic layer (groups, review order) | Added by a skill on the developer's machine, stored as a hidden block in the PR description, picked up by CI |
-| What the project repo stores | Only module descriptions (`.pr-atlas/`); the graph is computed on the fly |
+| What the project repo stores | Only module descriptions (`.diffscape/`); the graph is computed on the fly |
 | Granularity (v1) | Files + changed exported symbols; no call graph |
-| Per-PR data | JSON in a service branch of the same repo (`pr-atlas-data`, `prs/<number>.json`) |
+| Per-PR data | JSON in a service branch of the same repo (`diffscape-data`, `prs/<number>.json`) |
 | Where reviewers see it | PR comment with a Mermaid preview and a link to the interactive HTML map, Checks summary; later a Chrome/Edge extension and a React component for the owner's project-management system |
 | Languages | TypeScript/JavaScript first; Python, C#, Go later |
 | First milestone | CLI → CI → PR comment on the pilot project |
@@ -40,14 +40,14 @@ Non-goals: replacing code review, judging code quality, running AI in CI.
 ```mermaid
 flowchart LR
   subgraph dev["Developer machine"]
-    skill["Skill pr-atlas:pr"] --> cli1["CLI: pr-atlas pr"]
+    skill["Skill diffscape:pr"] --> cli1["CLI: diffscape pr"]
     skill --> intent["Intent block in PR description"]
   end
   subgraph ci["CI (GitHub Action)"]
-    cli2["CLI: pr-atlas pr + publish"]
+    cli2["CLI: diffscape pr + publish"]
   end
   intent --> cli2
-  cli2 --> data["Branch pr-atlas-data: prs/N.json"]
+  cli2 --> data["Branch diffscape-data: prs/N.json"]
   cli2 --> html["Single-file HTML map (artifact)"]
   cli2 --> comment["PR comment: Mermaid preview + link"]
   cli2 --> checks["Check run summary"]
@@ -99,7 +99,7 @@ The skill writes the semantic layer into the PR description as an HTML comment, 
 does not render:
 
 ```text
-<!-- pr-atlas:intent
+<!-- diffscape:intent
 { "schema": 1, "headSha": "…", "summary": "…", "groups": [ … ] }
 -->
 ```
@@ -110,11 +110,11 @@ mark the groups as possibly stale when more commits were pushed after the skill 
 description holds several blocks (a new one pasted below an old one), the last one counts,
 and writing the block again leaves only one.
 
-### 3. Module descriptions (`.pr-atlas/` in the project repo)
+### 3. Module descriptions (`.diffscape/` in the project repo)
 
 ```text
-.pr-atlas/
-  README.md              # the format, for people editing the files (written by pr-atlas init)
+.diffscape/
+  README.md              # the format, for people editing the files (written by diffscape init)
   modules/
     audio-engine.md      # one file per module, named after its id
 ```
@@ -146,7 +146,7 @@ Implemented in [packages/core/src/modules.ts](../packages/core/src/modules.ts).
   map still builds.
 - In the map: `FileNode.module` (the id) and `PrMap.modules` (id, title, the description's
   first paragraph cut at 400 characters) for the modules on the map.
-- Written by `pr-atlas:init`, refreshed by `pr-atlas:describe`, reviewed like any other code.
+- Written by `diffscape:init`, refreshed by `diffscape:describe`, reviewed like any other code.
   One file per module keeps parallel PRs from conflicting.
 - The planned `config.json` (languages, source roots, ignore globs, impact depth) is left out:
   languages and roots are detected, impact depth is a workflow input, and the interview
@@ -155,7 +155,7 @@ Implemented in [packages/core/src/modules.ts](../packages/core/src/modules.ts).
 
 ### 4. Data branch
 
-Branch `pr-atlas-data` (orphan, no code), file `prs/<number>.json` overwritten on every push;
+Branch `diffscape-data` (orphan, no code), file `prs/<number>.json` overwritten on every push;
 git history keeps earlier versions. Readers fetch it through the vendor API with the same
 access rights as the code. The same layout works on GitLab and Bitbucket. The GitHub adapter
 creates the branch on first use (a commit with a README and no parents) and writes through
@@ -163,35 +163,35 @@ the contents API, retrying when another run moved the branch in between.
 
 ## Components
 
-### CLI (`pr-atlas`)
+### CLI (`diffscape`)
 
 | Command | Purpose | Stage |
 | --- | --- | --- |
-| `pr-atlas index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
-| `pr-atlas pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`, `--no-diffs`, `--max-diff-lines`) | 1 ✅ |
-| `pr-atlas render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
-| `pr-atlas pr --event <file>` | Same, from a GitHub `pull_request` event: base/head SHAs, PR number and title, review groups from the description | 3 ✅ |
-| `pr-atlas publish <map.json>` | Data branch, check run, PR comment (`--map-url`, `--no-data`, `--no-check`, `--no-comment`, `--dry-run`); token from `GITHUB_TOKEN` only | 3 ✅ |
-| `pr-atlas pr --brief` / `--intent <file>` | Compact text for agents instead of JSON / review groups from an intent file (local preview) | 4 ✅ |
-| `pr-atlas intent check/block/write/read` | Check review groups against the PR; print the block (or a description with it, or a link that opens a new PR prefilled); write it into the PR description; read a PR's intent | 4 ✅ |
-| `pr-atlas init` | Create `.pr-atlas/README.md`, `.pr-atlas/modules/` and the CI workflow in a project (keeps existing files unless `--force`) | 4b ✅ |
-| `pr-atlas modules` | Check the module descriptions of the working tree (or `--committed`) against the files of a commit: files per module, files no module claims (by folder), patterns that match nothing, overlaps, imports between modules (folders for unclaimed files); `--json` | 4b ✅ |
+| `diffscape index` | Project dependency graph (unstable format, for debugging and skills) | 1 ✅ |
+| `diffscape pr --base <ref> --head <ref>` | Build the PR map JSON (`--impact-depth`, `--deps`, `--pr`, `--out`, `--html`, `--no-diffs`, `--max-diff-lines`) | 1 ✅ |
+| `diffscape render <map.json>` | Single-file HTML (`--out`) and Mermaid preview (`--mermaid`) | 2 ✅ |
+| `diffscape pr --event <file>` | Same, from a GitHub `pull_request` event: base/head SHAs, PR number and title, review groups from the description | 3 ✅ |
+| `diffscape publish <map.json>` | Data branch, check run, PR comment (`--map-url`, `--no-data`, `--no-check`, `--no-comment`, `--dry-run`); token from `GITHUB_TOKEN` only | 3 ✅ |
+| `diffscape pr --brief` / `--intent <file>` | Compact text for agents instead of JSON / review groups from an intent file (local preview) | 4 ✅ |
+| `diffscape intent check/block/write/read` | Check review groups against the PR; print the block (or a description with it, or a link that opens a new PR prefilled); write it into the PR description; read a PR's intent | 4 ✅ |
+| `diffscape init` | Create `.diffscape/README.md`, `.diffscape/modules/` and the CI workflow in a project (keeps existing files unless `--force`) | 4b ✅ |
+| `diffscape modules` | Check the module descriptions of the working tree (or `--committed`) against the files of a commit: files per module, files no module claims (by folder), patterns that match nothing, overlaps, imports between modules (folders for unclaimed files); `--json` | 4b ✅ |
 
-Runs via `pnpm dlx pr-atlas …` or as a dev dependency. Minimal runtime dependencies.
+Runs via `pnpm dlx diffscape …` or as a dev dependency. Minimal runtime dependencies.
 
 ### Skills (Claude Code plugin)
 
-- **`pr-atlas:pr`** ✅ ([skills/pr/SKILL.md](../skills/pr/SKILL.md)) — before or after a PR is
-  opened: gets the facts from `pr-atlas pr --brief`, reads the diff, groups the changes by
-  intent, chooses a review order, checks the groups with `pr-atlas intent check` and delivers
+- **`diffscape:pr`** ✅ ([skills/pr/SKILL.md](../skills/pr/SKILL.md)) — before or after a PR is
+  opened: gets the facts from `diffscape pr --brief`, reads the diff, groups the changes by
+  intent, chooses a review order, checks the groups with `diffscape intent check` and delivers
   the block. Designed to be called from other skills that prepare PRs: with `--block` it
   returns the block instead of writing it, so a calling skill can put it into the PR body it
   creates.
-- **`pr-atlas:init`** ✅ ([skills/init/SKILL.md](../skills/init/SKILL.md)) — once per project:
-  runs `pr-atlas init`, surveys the project with `pr-atlas modules` and its own docs, designs
+- **`diffscape:init`** ✅ ([skills/init/SKILL.md](../skills/init/SKILL.md)) — once per project:
+  runs `diffscape init`, surveys the project with `diffscape modules` and its own docs, designs
   4–15 modules by responsibility, writes their descriptions (purpose, key files, connections,
   invariants a reviewer must check) and checks them until every source file has a module.
-- **`pr-atlas:describe`** ✅ ([skills/describe/SKILL.md](../skills/describe/SKILL.md)) —
+- **`diffscape:describe`** ✅ ([skills/describe/SKILL.md](../skills/describe/SKILL.md)) —
   refreshes the descriptions after the structure changed, keeping ids and the sentences
   people wrote that are still true.
 
@@ -206,11 +206,11 @@ There is no CI skill: CI has no agent. CI is a GitHub Action calling the same CL
 
 **Packaging.** The repository root is both the plugin (`.claude-plugin/plugin.json`,
 `skills/`) and a one-plugin marketplace (`.claude-plugin/marketplace.json`, source `./`), so
-`/plugin marketplace add AlanGarPrime/pr-atlas` is all a team needs. Claude Code copies the
+`/plugin marketplace add AlanGarPrime/diffscape` is all a team needs. Claude Code copies the
 plugin, which is the whole repository, into its plugin cache, one folder per version. Skills
-run the CLI through [scripts/pr-atlas.mjs](../scripts/pr-atlas.mjs), which, like the Action,
-builds pr-atlas with pnpm on first use of a version and reuses the build afterwards
-(`$PR_ATLAS_CLI` points it at a local build instead). Once the CLI is on npm, the launcher can
+run the CLI through [scripts/diffscape.mjs](../scripts/diffscape.mjs), which, like the Action,
+builds diffscape with pnpm on first use of a version and reuses the build afterwards
+(`$DIFFSCAPE_CLI` points it at a local build instead). Once the CLI is on npm, the launcher can
 run the published package. `plugin.json`'s `version` follows the packages' version
 (`pnpm release:version` syncs it): Claude Code updates a plugin when that version changes.
 
@@ -225,18 +225,18 @@ the CLI refuses links over 6500 and writes the block's JSON on one line in them.
 ### GitHub Action
 
 A composite action at the repository root ([action.yml](../action.yml)); projects copy
-[templates/github/pr-atlas.yml](../templates/github/pr-atlas.yml). Runs on `pull_request`
+[templates/github/diffscape.yml](../templates/github/diffscape.yml). Runs on `pull_request`
 (`opened`, `synchronize`, `reopened`, `edited` — the last one picks up a new intent block)
 after `actions/checkout` with `fetch-depth: 0`. Permissions: `contents: write` (data branch),
 `pull-requests: write` (comment), `checks: write`.
 
-Steps: build pr-atlas from the action's own files (not on npm yet), `pr-atlas pr --event`
-(map + HTML, intent merged), upload the HTML as a non-zipped artifact, `pr-atlas publish`
+Steps: build diffscape from the action's own files (not on npm yet), `diffscape pr --event`
+(map + HTML, intent merged), upload the HTML as a non-zipped artifact, `diffscape publish`
 with the artifact URL. Publishing does three independent steps — a failing one does not stop
 the others, and the step fails at the end with all errors listed:
 
 - **Data branch**: `prs/<number>.json`.
-- **Check run** "pr-atlas", conclusion `neutral` (informational, never blocks a merge): the
+- **Check run** "diffscape", conclusion `neutral` (informational, never blocks a merge): the
   summary as output, the map as details link, file annotations for exported API changes and
   new dependencies. A rerun on the same commit (PR edited) updates it instead of adding one.
 - **Comment**: one per PR, found by a hidden marker and updated on every run: numbers, link to
@@ -246,18 +246,18 @@ the others, and the step fails at the end with all errors listed:
 The summary also goes to the workflow run's summary page. Pull requests from forks get a
 read-only token, so the action builds and uploads the map but publishes nothing.
 
-The pr-atlas repository runs the action on its own pull requests (`uses: ./`).
+The diffscape repository runs the action on its own pull requests (`uses: ./`).
 
 The map link opens the non-zipped HTML artifact on github.com, scripts included (verified on
 2026-12-21); viewers must be signed in to GitHub, and the artifact expires after
 `retention-days` (30 by default). The data branch keeps the JSON for longer-lived viewers.
 
-Versions: projects pin the action to the major tag (`uses: AlanGarPrime/pr-atlas@v0`), which is
+Versions: projects pin the action to the major tag (`uses: AlanGarPrime/diffscape@v0`), which is
 moved to each new `v0.x.y` release; `@main` is for trying unreleased changes only.
 
 ### Rendering and viewers
 
-- `@pr-atlas/render` — framework-agnostic renderer, no runtime dependencies
+- `@diffscape/render` — framework-agnostic renderer, no runtime dependencies
   ([packages/render/src](../packages/render/src)):
   - **Tree** (`tree.ts`): only the files on the map, folders before files, chains of
     single-folder folders compacted (`components/panels/`), like compact folders in VS Code.
@@ -275,13 +275,13 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
     impacted and context files can be hidden; review groups (stage 4) highlight their files.
     Maps over 40 files open with unchanged folders collapsed. All text goes through
     `textContent` — file names and titles come from other people's repositories.
-  - Browsers import `@pr-atlas/render/viewer` (`mountChangeMap(element, data)`); Node imports
-    `@pr-atlas/render` for `renderHtml` and `renderMermaid`.
+  - Browsers import `@diffscape/render/viewer` (`mountChangeMap(element, data)`); Node imports
+    `@diffscape/render` for `renderHtml` and `renderMermaid`.
 - Single-file HTML (viewer bundle + data inlined, ~30 KB for the pilot's demo PR) — the
   artifact linked from the PR comment; works offline from disk.
 - Mermaid preview for the PR comment: changed files grouped by folder, new dependencies bold,
   removed ones dotted, impacted files when they fit; at most 30 files, the rest summarised.
-- `@pr-atlas/react` — `<ChangeMap>` (a thin wrapper that mounts the viewer in an effect) and
+- `@diffscape/react` — `<ChangeMap>` (a thin wrapper that mounts the viewer in an effect) and
   `usePrMap`, for the owner's React-based project-management system. The loader and the links to
   the code host live in the viewer package without Node imports, so every other viewer can use
   them. A host app sets the colours with `theme`; without it they follow the system.
@@ -313,26 +313,26 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 
 | Package | Status |
 | --- | --- |
-| `@pr-atlas/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
-| `pr-atlas` — CLI | stage 2: `pr`, `index`, `render` |
-| `@pr-atlas/render` — HTML page, browser viewer, Mermaid | stage 2 |
-| `@pr-atlas/github` — events, REST client, publishing | stage 3 |
+| `@diffscape/core` — contracts and analysis | stage 1: TS/JS analysis, PR maps |
+| `diffscape` — CLI | stage 2: `pr`, `index`, `render` |
+| `@diffscape/render` — HTML page, browser viewer, Mermaid | stage 2 |
+| `@diffscape/github` — events, REST client, publishing | stage 3 |
 | `action.yml` — composite GitHub Action | stage 3 |
-| Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/pr-atlas.mjs`) | stage 4: `pr-atlas:pr`, `pr-atlas:init`, `pr-atlas:describe` |
+| Claude Code plugin (`.claude-plugin/`, `skills/`, `scripts/diffscape.mjs`) | stage 4: `diffscape:pr`, `diffscape:init`, `diffscape:describe` |
 | `extension/` — Chrome/Edge | planned, stage 5 |
-| `@pr-atlas/react` ([packages/react](../packages/react)) | stage 6: component and loader; not published |
+| `@diffscape/react` ([packages/react](../packages/react)) | stage 6: component and loader; not published |
 
 ## Roadmap
 
 | Stage | Result | Done when |
 | --- | --- | --- |
 | 0 ✅ | Repository scaffold, contracts, this document | `pnpm build` and `pnpm test` pass, CLI prints help |
-| 1 ✅ | TS analysis + `pr-atlas pr` | Correct map JSON for real commits of the pilot |
+| 1 ✅ | TS analysis + `diffscape pr` | Correct map JSON for real commits of the pilot |
 | 2 ✅ | Renderer + single-file HTML | The pilot's map opens in a browser |
 | 2.1 ✅ | Changes in the viewer: file diffs, symbol diffs, usages of changed symbols | Clicking a file of the pilot's demo PR shows what changed and where it is used |
 | 3 ✅ | GitHub Action + `publish` | A PR in the pilot gets the comment, the check and the data file (verified on the pilot's PR #2) |
-| 4a ✅ | Plugin with the `pr-atlas:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order (pr-atlas PR #7, pilot PR #5; released in 0.2.0) |
-| 4b ✅ | `init`, `modules`, module descriptions, skills `pr-atlas:init` and `pr-atlas:describe` | Files on the pilot's map carry their module (pilot PR #5; released in 0.3.0) |
+| 4a ✅ | Plugin with the `diffscape:pr` skill, `intent`, `pr --brief` | A PR prepared by the skill shows groups and review order (diffscape PR #7, pilot PR #5; released in 0.2.0) |
+| 4b ✅ | `init`, `modules`, module descriptions, skills `diffscape:init` and `diffscape:describe` | Files on the pilot's map carry their module (pilot PR #5; released in 0.3.0) |
 | 5 (postponed) | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
 | 7 | Python, C#, Go | Maps for projects in those languages |
@@ -341,9 +341,10 @@ Stages 0–4 make the first usable version.
 
 ## Open questions
 
-- **npm names.** The scope `@pr-atlas` belongs to another project (priority3/pr-atlas, published
-  since 2026-08-27; checked on 2026-12-22), so the packages need other names before the first
-  publish. The workspace keeps the current names until the owner decides.
+- **Name.** Called pr-atlas until 0.3.0. The npm scope of that name belongs to another project
+  (priority3/pr-atlas), so everything was renamed to diffscape on 2026-12-22, without
+  compatibility for the old names (the pilot was the only user). The owner holds the npm org
+  `diffscape`. Tags up to `v0.3.0` keep the old names inside.
 - Links in the viewer assume github.com / gitlab.com / bitbucket.org; self-hosted instances
   get no links yet (the map would need the host).
 - `gh` CLI is not installed on the owner's machine: `intent write` needs it or a token

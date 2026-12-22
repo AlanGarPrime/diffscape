@@ -1,13 +1,13 @@
 {
-  "name": "pr-atlas",
+  "name": "diffscape",
   "version": "0.3.0",
-  "description": "Change maps for reviewing large, AI-written pull requests: groups a PR's changes by intent and writes a review order that the pr-atlas map and PR comment show.",
+  "description": "Change maps for reviewing large, AI-written pull requests: groups a PR's changes by intent and writes a review order that the diffscape map and PR comment show.",
   "author": {
     "name": "Alexander Garkavenko",
     "url": "https://github.com/AlanGarPrime"
   },
-  "homepage": "https://github.com/AlanGarPrime/pr-atlas",
-  "repository": "https://github.com/AlanGarPrime/pr-atlas",
+  "homepage": "https://github.com/AlanGarPrime/diffscape",
+  "repository": "https://github.com/AlanGarPrime/diffscape",
   "license": "MIT",
   "keywords": [
     "code-review",

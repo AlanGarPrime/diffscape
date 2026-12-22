@@ -1,10 +1,10 @@
-# pr-atlas for React
+# diffscape for React
 
-The interactive pr-atlas change map as a React component, for example as a "Review" tab of a
+The interactive diffscape change map as a React component, for example as a "Review" tab of a
 project-management system.
 
 ```tsx
-import { ChangeMap, usePrMap } from "@pr-atlas/react";
+import { ChangeMap, usePrMap } from "@diffscape/react";
 
 export function ReviewTab({ number }: { number: number }) {
   const { status, map, error, reload } = usePrMap({ owner: "acme", repo: "app", number });
@@ -14,7 +14,7 @@ export function ReviewTab({ number }: { number: number }) {
 }
 ```
 
-- `usePrMap` reads `prs/<number>.json` from the `pr-atlas-data` branch the GitHub Action writes.
+- `usePrMap` reads `prs/<number>.json` from the `diffscape-data` branch the GitHub Action writes.
   Public repositories need no token.
 - **Private repositories:** never ship a shared token to the browser. Let your backend fetch the
   file with its own access and pass its address: `usePrMap({ url: "/api/change-maps/42" })`

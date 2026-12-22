@@ -3,7 +3,7 @@ import type { ViewData } from "../model.js";
 import { mountChangeMap } from "./mount.js";
 
 const host = document.getElementById("app");
-const data = document.getElementById("pr-atlas-data");
+const data = document.getElementById("diffscape-data");
 if (host && data?.textContent) {
   mountChangeMap(host, JSON.parse(data.textContent) as ViewData);
 }

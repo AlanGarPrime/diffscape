@@ -20,19 +20,19 @@ const engine = [
 
 describe("module files", () => {
   it("parses the front matter and the description", () => {
-    expect(parseModuleFile(".pr-atlas/modules/audio-engine.md", engine)).toEqual({
+    expect(parseModuleFile(".diffscape/modules/audio-engine.md", engine)).toEqual({
       id: "audio-engine",
       title: "Audio engine",
       paths: ["src/lib/audio/**", "src/hooks/useEngine.ts"],
       description: "Owns the AudioContext\nand every node.\n\nSecond paragraph.",
-      source: ".pr-atlas/modules/audio-engine.md",
+      source: ".diffscape/modules/audio-engine.md",
     });
-    const inline = parseModuleFile(".pr-atlas/modules/ui.md", '---\r\ntitle: "UI #1"\r\npaths: [src/components/**, "src/App.tsx"]\r\n---\r\n');
+    const inline = parseModuleFile(".diffscape/modules/ui.md", '---\r\ntitle: "UI #1"\r\npaths: [src/components/**, "src/App.tsx"]\r\n---\r\n');
     expect(inline).toMatchObject({ id: "ui", title: "UI #1", paths: ["src/components/**", "src/App.tsx"], description: "" });
   });
 
   it("names the problem in a broken file", () => {
-    const parse = (text: string) => () => parseModuleFile(".pr-atlas/modules/x.md", text);
+    const parse = (text: string) => () => parseModuleFile(".diffscape/modules/x.md", text);
     expect(parse("title: X")).toThrow(/must start with a front matter line/);
     expect(parse("---\ntitle: X\npaths:\n  - a")).toThrow(/no closing/);
     expect(parse("---\npaths:\n  - a\n---")).toThrow(/title is required/);
@@ -45,25 +45,25 @@ describe("module files", () => {
   it("collects problems across files", () => {
     const set = loadModules(
       new Map([
-        [".pr-atlas/modules/b.md", "---\nid: a\ntitle: B\npaths: [b/**]\n---"],
-        [".pr-atlas/modules/a.md", "---\ntitle: A\npaths: [a/**]\n---"],
-        [".pr-atlas/modules/c.md", "no front matter"],
-        [".pr-atlas/modules/d.md", "---\nid: e\ntitle: D\npaths: [d/**]\n---"],
+        [".diffscape/modules/b.md", "---\nid: a\ntitle: B\npaths: [b/**]\n---"],
+        [".diffscape/modules/a.md", "---\ntitle: A\npaths: [a/**]\n---"],
+        [".diffscape/modules/c.md", "no front matter"],
+        [".diffscape/modules/d.md", "---\nid: e\ntitle: D\npaths: [d/**]\n---"],
       ]),
     );
     expect(set.modules.map((module) => module.id)).toEqual(["a", "e"]);
     expect(set.problems).toEqual([
-      '.pr-atlas/modules/b.md: id "a" is already used by .pr-atlas/modules/a.md',
-      ".pr-atlas/modules/c.md: must start with a front matter line \"---\"",
-      '.pr-atlas/modules/d.md: id "e" differs from the file name; name the file e.md',
+      '.diffscape/modules/b.md: id "a" is already used by .diffscape/modules/a.md',
+      ".diffscape/modules/c.md: must start with a front matter line \"---\"",
+      '.diffscape/modules/d.md: id "e" differs from the file name; name the file e.md',
     ]);
-    expect(isModuleFile(".pr-atlas/modules/a.md")).toBe(true);
-    expect(isModuleFile(".pr-atlas/modules/sub/a.md")).toBe(false);
-    expect(isModuleFile(".pr-atlas/README.md")).toBe(false);
+    expect(isModuleFile(".diffscape/modules/a.md")).toBe(true);
+    expect(isModuleFile(".diffscape/modules/sub/a.md")).toBe(false);
+    expect(isModuleFile(".diffscape/README.md")).toBe(false);
   });
 
   it("keeps the first paragraph, shortened, for maps", () => {
-    const module = parseModuleFile(".pr-atlas/modules/audio-engine.md", engine);
+    const module = parseModuleFile(".diffscape/modules/audio-engine.md", engine);
     expect(moduleSummary(module)).toEqual({ id: "audio-engine", title: "Audio engine", description: "Owns the AudioContext and every node." });
     const long = moduleSummary({ ...module, description: "x ".repeat(300) });
     expect(long.description).toHaveLength(400);
@@ -99,9 +99,9 @@ describe("glob patterns", () => {
   it("gives a file to the most specific pattern", () => {
     const { modules } = loadModules(
       new Map([
-        [".pr-atlas/modules/lib.md", "---\ntitle: Lib\npaths: [src/lib/**]\n---"],
-        [".pr-atlas/modules/audio.md", "---\ntitle: Audio\npaths: [src/lib/audio/**]\n---"],
-        [".pr-atlas/modules/engine.md", "---\ntitle: Engine\npaths: [src/lib/audio/engine.ts]\n---"],
+        [".diffscape/modules/lib.md", "---\ntitle: Lib\npaths: [src/lib/**]\n---"],
+        [".diffscape/modules/audio.md", "---\ntitle: Audio\npaths: [src/lib/audio/**]\n---"],
+        [".diffscape/modules/engine.md", "---\ntitle: Engine\npaths: [src/lib/audio/engine.ts]\n---"],
       ]),
     );
     const index = new ModuleIndex(modules);
@@ -129,10 +129,10 @@ describe("modules on a map", () => {
       .write({
         "src/lib/a.ts": "export const a = 2;\n",
         "src/ui/c.ts": 'import { a } from "../lib/a";\nexport const c = a;\n',
-        ".pr-atlas/modules/lib.md": "---\ntitle: Library\npaths: [src/lib/**]\n---\nShared helpers.\n",
-        ".pr-atlas/modules/ui.md": "---\ntitle: UI\npaths: [src/ui/**]\n---\n",
-        ".pr-atlas/modules/unused.md": "---\ntitle: Unused\npaths: [docs/**]\n---\n",
-        ".pr-atlas/modules/broken.md": "not a module\n",
+        ".diffscape/modules/lib.md": "---\ntitle: Library\npaths: [src/lib/**]\n---\nShared helpers.\n",
+        ".diffscape/modules/ui.md": "---\ntitle: UI\npaths: [src/ui/**]\n---\n",
+        ".diffscape/modules/unused.md": "---\ntitle: Unused\npaths: [docs/**]\n---\n",
+        ".diffscape/modules/broken.md": "not a module\n",
       })
       .commit();
 
@@ -140,12 +140,12 @@ describe("modules on a map", () => {
     const map = await buildPrMap({ cwd: fixture.dir, base: "main", head: "feature", toolVersion: "test", onWarning: (w) => warnings.push(w) });
     const moduleOf = Object.fromEntries(map.files.map((file) => [file.path, file.module]));
     expect(moduleOf).toMatchObject({ "src/lib/a.ts": "lib", "src/ui/b.ts": "ui", "src/ui/c.ts": "ui" });
-    expect(moduleOf[".pr-atlas/modules/lib.md"]).toBeUndefined();
+    expect(moduleOf[".diffscape/modules/lib.md"]).toBeUndefined();
     expect(map.modules).toEqual([
       { id: "lib", title: "Library", description: "Shared helpers." },
       { id: "ui", title: "UI" },
     ]);
-    expect(warnings).toEqual(['module description ignored: .pr-atlas/modules/broken.md: must start with a front matter line "---"']);
+    expect(warnings).toEqual(['module description ignored: .diffscape/modules/broken.md: must start with a front matter line "---"']);
 
     // At main there are no module files yet: no modules on the map.
     const before = await buildPrMap({ cwd: fixture.dir, base: "main", head: "main", toolVersion: "test" });
@@ -164,9 +164,9 @@ describe("modules on a map", () => {
       })
       .commit();
     const definitions = new Map([
-      [".pr-atlas/modules/lib.md", "---\ntitle: Library\npaths: [src/lib/**, src/gone/**]\n---\n"],
-      [".pr-atlas/modules/ui.md", "---\ntitle: UI\npaths: [src/ui/**]\n---\n"],
-      [".pr-atlas/modules/special.md", "---\ntitle: Special\npaths: [src/ui/special.ts]\n---\n"],
+      [".diffscape/modules/lib.md", "---\ntitle: Library\npaths: [src/lib/**, src/gone/**]\n---\n"],
+      [".diffscape/modules/ui.md", "---\ntitle: UI\npaths: [src/ui/**]\n---\n"],
+      [".diffscape/modules/special.md", "---\ntitle: Special\npaths: [src/ui/special.ts]\n---\n"],
     ]);
     const report = await buildModuleReport({ cwd: fixture.dir, definitions });
     expect(report.modules.map((entry) => [entry.module.id, entry.files, entry.unmatched])).toEqual([

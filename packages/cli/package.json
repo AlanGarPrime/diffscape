@@ -1,11 +1,11 @@
 {
-  "name": "pr-atlas",
+  "name": "diffscape",
   "version": "0.3.0",
   "description": "Change maps for reviewing large, AI-written pull requests",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "pr-atlas": "./dist/cli.js"
+    "diffscape": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -16,7 +16,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "url": "git+https://github.com/AlanGarPrime/diffscape.git",
     "directory": "packages/cli"
   },
   "keywords": [
@@ -30,8 +30,8 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@pr-atlas/core": "workspace:*",
-    "@pr-atlas/github": "workspace:*",
-    "@pr-atlas/render": "workspace:*"
+    "@diffscape/core": "workspace:*",
+    "@diffscape/github": "workspace:*",
+    "@diffscape/render": "workspace:*"
   }
 }

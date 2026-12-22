@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { computeLinks } from "./links.js";
 import type { ViewData } from "./model.js";
 
@@ -26,14 +26,14 @@ export async function renderHtml(map: PrMap, options: RenderHtmlOptions = {}): P
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="color-scheme" content="light dark">',
-    '<meta name="generator" content="pr-atlas">',
+    '<meta name="generator" content="diffscape">',
     `<title>${escapeHtml(options.title ?? pageTitle(map))}</title>`,
     "<style>html,body{margin:0;height:100%}#app{height:100vh}</style>",
     "</head>",
     "<body>",
     '<div id="app"></div>',
     "<noscript>This change map needs JavaScript.</noscript>",
-    `<script type="application/json" id="pr-atlas-data">${jsonForScript(data)}</script>`,
+    `<script type="application/json" id="diffscape-data">${jsonForScript(data)}</script>`,
     `<script>${script.replace(/<\/(script)/gi, "<\\/$1")}</script>`,
     "</body>",
     "</html>",
@@ -50,7 +50,7 @@ async function readViewerBundle(): Promise<string> {
       // try the next location
     }
   }
-  throw new Error("Viewer bundle not found (dist/viewer.bundle.js); run `pnpm build` in pr-atlas");
+  throw new Error("Viewer bundle not found (dist/viewer.bundle.js); run `pnpm build` in diffscape");
 }
 
 function pageTitle(map: PrMap): string {

@@ -1,4 +1,4 @@
-import type { PrMap } from "@pr-atlas/core";
+import type { PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { GitHubClient } from "./client.js";
 import { annotations, COMMENT_MARKER, publishMap, type PublishTarget } from "./publish.js";
@@ -8,7 +8,7 @@ const target: PublishTarget = { owner: "acme", repo: "app", number: 7, headSha: 
 
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "github", owner: "acme", name: "app" },
   pr: { number: 7 },
   base: { ref: "main", sha: "b".repeat(40) },
@@ -43,13 +43,13 @@ describe("publishMap", () => {
     const report = await publishMap(client, map, target, { mapUrl: "https://github.com/acme/app/actions/runs/1/artifacts/2", toolVersion: "1.2.3" });
 
     expect(report.errors).toEqual([]);
-    expect(report.data).toEqual({ branch: "pr-atlas-data", path: "prs/7.json", createdBranch: true });
+    expect(report.data).toEqual({ branch: "diffscape-data", path: "prs/7.json", createdBranch: true });
     expect(JSON.parse(github.files.get("prs/7.json")!.content)).toEqual(map);
-    expect(github.branches.has("pr-atlas-data")).toBe(true);
+    expect(github.branches.has("diffscape-data")).toBe(true);
 
     expect(github.checkRuns).toHaveLength(1);
     expect(github.checkRuns[0]!.payload).toMatchObject({
-      name: "pr-atlas",
+      name: "diffscape",
       head_sha: target.headSha,
       conclusion: "neutral",
       details_url: "https://github.com/acme/app/actions/runs/1/artifacts/2",
@@ -62,7 +62,7 @@ describe("publishMap", () => {
     expect(body).toContain("[Open the interactive change map](https://github.com/acme/app/actions/runs/1/artifacts/2)");
     expect(body).toContain("`engine` modified, used in 1 file");
     expect(body).toContain("```mermaid");
-    expect(body).toContain("Updated for aaaaaaa by pr-atlas 1.2.3.");
+    expect(body).toContain("Updated for aaaaaaa by diffscape 1.2.3.");
   });
 
   it("updates the same comment, check run and file on later runs", async () => {
@@ -75,7 +75,7 @@ describe("publishMap", () => {
     expect(report.data?.createdBranch).toBe(false);
     expect(report.comment?.action).toBe("updated");
     expect(github.comments).toHaveLength(2);
-    expect(github.comments[1]!.body).toContain("pr-atlas 2");
+    expect(github.comments[1]!.body).toContain("diffscape 2");
     expect(github.checkRuns).toHaveLength(1);
     expect((github.checkRuns[0]!.payload["output"] as { title: string }).title).toBe("1 changed file · API changed in 1 file");
     expect(JSON.parse(github.files.get("prs/7.json")!.content).files).toHaveLength(1);

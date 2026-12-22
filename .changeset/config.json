@@ -7,7 +7,7 @@
   "commit": false,
   "ignore": [],
   "fixed": [],
-  "linked": [["pr-atlas", "@pr-atlas/*"]],
+  "linked": [["diffscape", "@diffscape/*"]],
   "updateInternalDependencies": "patch",
   "stagedPublishing": false
 }

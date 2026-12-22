@@ -1,4 +1,4 @@
-import type { ModuleReport, PrMap } from "@pr-atlas/core";
+import type { ModuleReport, PrMap } from "@diffscape/core";
 import { describe, expect, it } from "vitest";
 import { renderBrief } from "./brief.js";
 import { crossModuleChanges, renderModuleReport, touchedModules } from "./modules.js";
@@ -6,7 +6,7 @@ import { renderSummaryMarkdown } from "./summary.js";
 
 const map: PrMap = {
   schema: 1,
-  tool: { name: "pr-atlas", version: "test" },
+  tool: { name: "diffscape", version: "test" },
   repo: { provider: "github", owner: "acme", name: "app" },
   base: { ref: "origin/main", sha: "b".repeat(40) },
   head: { ref: "HEAD", sha: "a".repeat(40) },
@@ -61,7 +61,7 @@ describe("modules in maps", () => {
       sha: "c".repeat(40),
       modules: [
         {
-          module: { id: "engine", title: "Audio engine", paths: ["src/lib/audio/**", "src/old/**"], description: "", source: ".pr-atlas/modules/engine.md" },
+          module: { id: "engine", title: "Audio engine", paths: ["src/lib/audio/**", "src/old/**"], description: "", source: ".diffscape/modules/engine.md" },
           files: ["src/lib/audio/engine.ts"],
           unmatched: ["src/old/**"],
         },
@@ -69,16 +69,16 @@ describe("modules in maps", () => {
       unassigned: ["README.md", "src/a.ts", "src/b.ts"],
       overlaps: [],
       dependencies: [{ from: "src/", to: "engine", count: 3 }],
-      problems: [".pr-atlas/modules/x.md: title is required"],
+      problems: [".diffscape/modules/x.md: title is required"],
     };
     expect(renderModuleReport(report, { source: "the working tree" })).toBe(
       [
-        "# pr-atlas modules",
+        "# diffscape modules",
         "files at ccccccc, module descriptions from the working tree",
         "1 module · 1 of 4 files assigned",
         "",
         "## Problems (these module files are ignored)",
-        "! .pr-atlas/modules/x.md: title is required",
+        "! .diffscape/modules/x.md: title is required",
         "",
         "## Modules",
         "engine: Audio engine (1 file) src/lib/audio/**, src/old/**",

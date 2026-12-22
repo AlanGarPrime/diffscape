@@ -5,12 +5,12 @@ import { INTENT_SCHEMA_VERSION, type PrIntent, type PrMap, type ReviewGroup } fr
  * do not render HTML comments, so reviewers don't see it, while CI can read it through the
  * API:
  *
- *     <!-- pr-atlas:intent
+ *     <!-- diffscape:intent
  *     { "schema": 1, "groups": [ ... ] }
  *     -->
  */
-const MARKER = "pr-atlas:intent";
-const BLOCK_RE = /<!--[ \t]*pr-atlas:intent[ \t]*\r?\n([\s\S]*?)\r?\n-->/g;
+const MARKER = "diffscape:intent";
+const BLOCK_RE = /<!--[ \t]*diffscape:intent[ \t]*\r?\n([\s\S]*?)\r?\n-->/g;
 
 export class IntentBlockError extends Error {
   override name = "IntentBlockError";
@@ -85,7 +85,7 @@ export function applyIntent(map: PrMap, body: string | null | undefined): { map:
   try {
     intent = extractIntentBlock(body);
   } catch (error) {
-    return { map, warning: `Ignored the pr-atlas intent block: ${(error as Error).message}` };
+    return { map, warning: `Ignored the diffscape intent block: ${(error as Error).message}` };
   }
   if (!intent) return { map };
   return { map: applyIntentData(map, intent) };

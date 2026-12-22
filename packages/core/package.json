@@ -1,7 +1,7 @@
 {
-  "name": "@pr-atlas/core",
+  "name": "@diffscape/core",
   "version": "0.3.0",
-  "description": "Data contracts and analysis engine for pr-atlas change maps",
+  "description": "Data contracts and analysis engine for diffscape change maps",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -19,7 +19,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AlanGarPrime/pr-atlas.git",
+    "url": "git+https://github.com/AlanGarPrime/diffscape.git",
     "directory": "packages/core"
   },
   "scripts": {

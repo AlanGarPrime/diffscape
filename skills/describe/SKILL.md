@@ -1,29 +1,29 @@
 ---
 name: describe
-description: Refreshes the pr-atlas module descriptions (.pr-atlas/modules/*.md) after the project's structure changed. It assigns new folders and files, fixes patterns that match nothing, splits or merges modules, and updates descriptions while keeping what people wrote. Use when `pr-atlas modules` lists files no module claims, when a pull request adds or moves folders, or when asked to update the module descriptions.
+description: Refreshes the diffscape module descriptions (.diffscape/modules/*.md) after the project's structure changed. It assigns new folders and files, fixes patterns that match nothing, splits or merges modules, and updates descriptions while keeping what people wrote. Use when `diffscape modules` lists files no module claims, when a pull request adds or moves folders, or when asked to update the module descriptions.
 argument-hint: "[module-id ...]"
 ---
 
 # Refresh the module descriptions
 
-Bring `.pr-atlas/modules/*.md` up to date with the code, changing as little as possible:
+Bring `.diffscape/modules/*.md` up to date with the code, changing as little as possible:
 people review and edit these files, so wording that is still true stays.
 
 Arguments: $ARGUMENTS (module ids: refresh only those; default: all).
 
-**The CLI.** Run it as `node "${CLAUDE_PLUGIN_ROOT}/scripts/pr-atlas.mjs" <command>` (written
-`pr-atlas <command>` below). The first run after the plugin is installed or updated builds it
+**The CLI.** Run it as `node "${CLAUDE_PLUGIN_ROOT}/scripts/diffscape.mjs" <command>` (written
+`diffscape <command>` below). The first run after the plugin is installed or updated builds it
 with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 
 ## 1. What is out of date
 
-- Work in the repository root. If `.pr-atlas/modules/` is empty or missing, use the
-  `pr-atlas:init` skill instead.
-- `pr-atlas modules` reports module files it cannot read, patterns that match no file
+- Work in the repository root. If `.diffscape/modules/` is empty or missing, use the
+  `diffscape:init` skill instead.
+- `diffscape modules` reports module files it cannot read, patterns that match no file
   (usually a moved folder), files no module claims, files several modules match, and the
   imports between modules.
 - What changed since the descriptions were last touched: find the commit with
-  `git log -1 --format=%h -- .pr-atlas/modules`, then read `git log --oneline <commit>..HEAD`
+  `git log -1 --format=%h -- .diffscape/modules`, then read `git log --oneline <commit>..HEAD`
   and `git diff --stat <commit>..HEAD`. Read the module files and the code that changed.
 
 ## 2. Update
@@ -41,7 +41,7 @@ with pnpm, which takes about a minute and needs Node.js 24+ and pnpm.
 
 ## 3. Check and report
 
-Run `pr-atlas modules` until it reports no problems, no patterns that match nothing and no
+Run `diffscape modules` until it reports no problems, no patterns that match nothing and no
 source files left unclaimed (or only ones you decided to leave out). Show what changed
-(`git diff --stat -- .pr-atlas` and one line per module), and do not commit or push without
+(`git diff --stat -- .diffscape` and one line per module), and do not commit or push without
 the user's OK.

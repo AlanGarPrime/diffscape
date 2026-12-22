@@ -34,7 +34,7 @@ export interface BuildModuleReportOptions {
   definitions?: ReadonlyMap<string, string>;
 }
 
-/** How the files of a commit fall into modules: for `pr-atlas modules` and the skills. */
+/** How the files of a commit fall into modules: for `diffscape modules` and the skills. */
 export async function buildModuleReport(options: BuildModuleReportOptions): Promise<ModuleReport> {
   const git = new Git(await new Git(options.cwd).topLevel());
   const sha = await git.resolve(options.ref ?? "HEAD");

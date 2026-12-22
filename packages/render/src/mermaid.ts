@@ -1,4 +1,4 @@
-import type { Edge, FileNode, FileStatus, PrMap } from "@pr-atlas/core";
+import type { Edge, FileNode, FileStatus, PrMap } from "@diffscape/core";
 
 export interface MermaidOptions {
   /** Most files drawn; the rest are summarised in one note. Default 30. */
