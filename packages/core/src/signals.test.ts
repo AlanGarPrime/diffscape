@@ -35,6 +35,21 @@ describe("signals", () => {
     expect(reviewSignals(map)[0]).toMatchObject({ level: "risk", text: "two was removed, but 1 file still uses it: use.ts" });
   });
 
+  it("does not take a symbol that moved behind the same index.ts for a removed one", async () => {
+    const map = await mapOf(
+      { "a.ts": "export const x = 1;\n", "b.ts": "export const other = 1;\n", "index.ts": 'export { x } from "./a";\n', "use.ts": 'import { x } from "./index";\nexport const u = x;\n' },
+      (repo) => repo.write({ "a.ts": "export const left = 1;\n", "b.ts": "export const other = 1;\nexport const x = 1;\n", "index.ts": 'export { x } from "./b";\n' }),
+    );
+    expect(map.signals).toEqual([]);
+    // Removed for real: index.ts still names it, but nobody defines it.
+    fixture?.cleanup();
+    const gone = await mapOf(
+      { "a.ts": "export const x = 1;\n", "index.ts": 'export { x } from "./a";\n', "use.ts": 'import { x } from "./index";\nexport const u = x;\n' },
+      (repo) => repo.write({ "a.ts": "export const left = 1;\n" }),
+    );
+    expect(gone.signals).toEqual([{ kind: "removed-export-used", path: "a.ts", symbol: "x", users: ["use.ts"] }]);
+  });
+
   it("stays quiet when users and tests changed too, and for changes no export shows", async () => {
     const all = await mapOf(base, (repo) =>
       repo.write({ "a.ts": "export const one = 11;\n", "a.test.ts": 'import { one } from "./a";\none + 1;\n', "use.ts": "export const u = 2;\n" }),

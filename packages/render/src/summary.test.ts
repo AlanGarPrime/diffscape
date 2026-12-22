@@ -58,6 +58,12 @@ describe("summary", () => {
     expect(text).not.toContain("<b>");
   });
 
+  it("tells files of one name apart in a group", () => {
+    const files = ["skills/pr/SKILL.md", "skills/init/SKILL.md", "README.md"];
+    const text = renderSummaryMarkdown({ ...map, groups: [{ id: "s", title: "Skills", files, order: 1 }] }, { preview: false });
+    expect(text).toContain("(`pr/SKILL.md`, `init/SKILL.md`, `README.md`)");
+  });
+
   it("can leave out the preview", () => {
     expect(renderSummaryMarkdown(map, { preview: false })).not.toContain("mermaid");
   });

@@ -191,6 +191,9 @@ export function computeChangeMap(
     return node;
   };
 
+  const baseExports = new ReExports(baseGraph);
+  const headExports = new ReExports(headGraph);
+
   // Changed files, with their changed exported symbols.
   for (const entry of diff) {
     const node = addNode(entry.path, entry.status);
@@ -201,7 +204,12 @@ export function computeChangeMap(
     const before = basePath === undefined ? undefined : baseGraph.analyses.get(basePath);
     const after = entry.status === "deleted" ? undefined : headGraph.analyses.get(entry.path);
     if (before || after) {
-      const symbols = diffSymbols(before?.exports ?? [], after?.exports ?? [], options.details ?? false);
+      const symbols = diffSymbols(before?.exports ?? [], after?.exports ?? [], options.details ?? false).filter(
+        // `export { a } from` that became `export * from` (or back) still exports `a`.
+        ({ name, status }) =>
+          !(status === "removed" && after && headExports.exportsOf(entry.path).has(name)) &&
+          !(status === "added" && basePath !== undefined && baseExports.exportsOf(basePath).has(name)),
+      );
       if (symbols.length > 0) node.symbols = symbols;
     }
     const fileDiff = options.fileDiffs?.get(entry.path);
@@ -233,7 +241,7 @@ export function computeChangeMap(
     frontier = next;
   }
 
-  const changed = new ChangedSymbols(nodes, baseGraph, headGraph, toHead);
+  const changed = new ChangedSymbols(nodes, baseExports, headExports, toHead);
   if (options.impactDepth > 0) {
     for (const [path, analysis] of headGraph.analyses) {
       if (nodes.has(path)) continue;
@@ -329,13 +337,11 @@ function keepEdge(from: FileNode, to: FileNode): boolean {
 /** The symbols changed files modified or removed, and which of them an import binds. */
 class ChangedSymbols {
   private readonly names = new Map<string, Set<string>>();
-  private readonly head: ReExports;
-  private readonly base: ReExports;
 
   constructor(
     nodes: ReadonlyMap<string, FileNode>,
-    baseGraph: ProjectGraph,
-    headGraph: ProjectGraph,
+    private readonly base: ReExports,
+    private readonly head: ReExports,
     /** Where a base path lives at head. */
     private readonly toHead: (path: string) => string,
   ) {
@@ -343,8 +349,6 @@ class ChangedSymbols {
       const names = node.symbols?.filter((symbol) => symbol.status !== "added").map((symbol) => symbol.name);
       if (names?.length) this.names.set(node.path, new Set(names));
     }
-    this.head = new ReExports(headGraph);
-    this.base = new ReExports(baseGraph);
   }
 
   /** Changed symbols an import makes available, directly or through re-exporting files. */
@@ -352,19 +356,15 @@ class ChangedSymbols {
     if (this.names.size === 0) return [];
     const found: (WantedSymbol & { via: string[] })[] = [];
     for (const { imported, local } of ref.bindings) {
+      const exports = this.exportsOf(ref.to);
       if (imported === "*") {
-        const seen = new Set<string>();
-        for (const [member, origin] of [...this.exportsOf(ref.to)]) {
-          if (seen.has(member) || !this.names.get(origin.from)?.has(origin.symbol)) continue;
-          seen.add(member);
+        for (const [member, origin] of exports) {
+          if (!this.names.get(origin.from)?.has(origin.symbol)) continue;
           found.push({ from: origin.from, symbol: origin.symbol, local, namespace: true, member, via: origin.via });
         }
         continue;
       }
-      // At head a re-export of a removed symbol leads nowhere; base still knows its origin.
-      const origin = this.exportsOf(ref.to).find(
-        ([name, { from, symbol }]) => name === imported && (symbol === "*" || this.names.get(from)?.has(symbol)),
-      )?.[1];
+      const origin = exports.get(imported);
       if (!origin) {
         // Removed from a renamed file: neither side knows the name under the new path.
         if (this.names.get(ref.to)?.has(imported)) found.push({ from: ref.to, symbol: imported, local, namespace: false, via: [] });
@@ -374,20 +374,26 @@ class ChangedSymbols {
         for (const symbol of this.names.get(origin.from) ?? []) {
           found.push({ from: origin.from, symbol, local, namespace: true, via: origin.via });
         }
-      } else {
+      } else if (this.names.get(origin.from)?.has(origin.symbol)) {
         found.push({ from: origin.from, symbol: origin.symbol, local, namespace: false, via: origin.via });
       }
     }
     return found;
   }
 
-  /** Exports at head, then the ones only base had: a removed symbol may still be imported. */
-  private exportsOf(path: string): [string, ExportOrigin][] {
-    const head = [...this.head.exportsOf(path)];
-    const base = [...this.base.exportsOf(path)].map(
-      ([name, origin]): [string, ExportOrigin] => [name, { ...origin, from: this.toHead(origin.from), via: origin.via.map(this.toHead) }],
-    );
-    return [...head, ...base];
+  /**
+   * Exports at head. Where head has no definition for a name, base tells where it was: that
+   * is a removed symbol somebody may still import. A name that merely moved keeps its new
+   * origin, so its users do not count as users of something removed.
+   */
+  private exportsOf(path: string): Map<string, ExportOrigin> {
+    const result = new Map(this.head.exportsOf(path));
+    for (const [name, origin] of this.base.exportsOf(path)) {
+      const now = result.get(name);
+      if (now && !now.dangling) continue;
+      result.set(name, { ...origin, from: this.toHead(origin.from), via: origin.via.map(this.toHead) });
+    }
+    return result;
   }
 }
 

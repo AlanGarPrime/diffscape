@@ -8,6 +8,8 @@ export interface ExportOrigin {
   symbol: string;
   /** Files that pass it on, from the asked file inwards; empty when it defines the export itself. */
   via: string[];
+  /** Passed on from a file that does not export it (any more). */
+  dangling?: true;
 }
 
 /** Follows re-exports (`export { a } from`, `export * from`, import-then-export) to their origin. */
@@ -38,6 +40,7 @@ export class ReExports {
       const origin = this.exportsOf(to).get(imported);
       // Unknown there (gone, or not analysed): the file itself stays the best answer.
       if (origin) table.set(exported, { ...origin, via: [path, ...origin.via] });
+      else table.set(exported, { from: path, symbol: exported, via: [], dangling: true });
     }
     // Named exports win over `export *`, which never passes the default export on.
     for (const { to, exported } of passes) {

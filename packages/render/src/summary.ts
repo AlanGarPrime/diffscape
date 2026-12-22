@@ -41,7 +41,7 @@ export function renderSummaryMarkdown(map: PrMap, options: SummaryOptions = {}):
     }
     lines.push("", "**Review order**", "");
     for (const group of reviewOrder(map)) {
-      const files = group.files.slice(0, 5).map((path) => `\`${basename(path)}\``).join(", ");
+      const files = shortNames(group.files).slice(0, 5).map((name) => `\`${inline(name)}\``).join(", ");
       const more = group.files.length > 5 ? ` and ${group.files.length - 5} more` : "";
       const why = group.rationale ? ` — ${inline(group.rationale)}` : "";
       const risk = group.risk === "high" || group.risk === "medium" ? ` · ${group.risk} risk` : "";
@@ -91,6 +91,12 @@ function inline(text: string): string {
   return text.replace(/[\r\n]+/g, " ").replace(/`/g, "'").replace(/</g, "&lt;").replace(/>/g, "&gt;").trim();
 }
 
-function basename(path: string): string {
-  return inline(path.slice(path.lastIndexOf("/") + 1));
+/** File names, with as many parent folders as it takes to tell files of one name apart. */
+function shortNames(paths: readonly string[]): string[] {
+  const tail = (path: string, parts: number): string => path.split("/").slice(-parts).join("/");
+  return paths.map((path) => {
+    let parts = 1;
+    while (parts < path.split("/").length && paths.some((other) => other !== path && tail(other, parts) === tail(path, parts))) parts++;
+    return tail(path, parts);
+  });
 }
