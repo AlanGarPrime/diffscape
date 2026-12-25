@@ -13,10 +13,10 @@ import {
   type PrMap,
   type SymbolChange,
 } from "@diffscape/schema";
-import { languageOf, type ExportedSymbol, type ImportRef } from "./typescript/analyze.js";
+import type { ExportedSymbol, ImportRef, WantedSymbol } from "./language.js";
+import { adapterFor, languageOf } from "./languages.js";
+import { ReExports, type ExportOrigin } from "./reexports.js";
 import { findSignals } from "./signals.js";
-import { ReExports, type ExportOrigin } from "./typescript/reexports.js";
-import { findUsages, type WantedSymbol } from "./typescript/usages.js";
 
 /** Most diff lines kept for one file; the rest is on the code host. */
 export const MAX_FILE_DIFF_LINES = 400;
@@ -191,6 +191,7 @@ export function computeChangeMap(
     return node;
   };
 
+  const lost = new LostImports(baseGraph, headGraph, toHead);
   const baseExports = new ReExports(baseGraph);
   const headExports = new ReExports(headGraph);
 
@@ -223,7 +224,7 @@ export function computeChangeMap(
     if (deleted.has(path)) {
       for (const edge of baseGraph.incoming.get(path) ?? []) {
         const from = toHead(edge.from);
-        if (headGraph.files.has(from)) importers.add(from);
+        if (headGraph.files.has(from) && lost.isBroken(edge)) importers.add(from);
       }
     }
     return [...importers].sort();
@@ -241,7 +242,7 @@ export function computeChangeMap(
     frontier = next;
   }
 
-  const changed = new ChangedSymbols(nodes, baseExports, headExports, toHead);
+  const changed = new ChangedSymbols(nodes, baseExports, headExports, headGraph.analyses, toHead);
   if (options.impactDepth > 0) {
     for (const [path, analysis] of headGraph.analyses) {
       if (nodes.has(path)) continue;
@@ -249,6 +250,7 @@ export function computeChangeMap(
       for (const ref of analysis.imports) {
         for (const { via } of changed.boundBy(ref)) if (via.length > 0 && (!chain || via.length < chain.length)) chain = via;
       }
+      if (!chain && lost.of(path).some((ref) => changed.boundBy(ref).length > 0)) addNode(path, "impacted", { impactDepth: 1 });
       if (!chain) continue;
       // The re-exporting files, nearest to the change first, then the file itself.
       for (const [index, step] of [...chain.toReversed(), path].entries()) {
@@ -311,12 +313,19 @@ export function computeChangeMap(
     for (const edge of baseGraph.incoming.get(path) ?? []) {
       const from = toHead(edge.from);
       const source = nodes.get(from);
-      if (!source || source.status === "deleted") continue;
+      if (!source || source.status === "deleted" || !lost.isBroken(edge)) continue;
       addEdge({ ...edge, from });
     }
   }
+  // Unchanged files that use something a changed file no longer has.
+  for (const node of nodes.values()) {
+    if (isChanged(node.status)) continue;
+    for (const ref of lost.of(node.path)) {
+      if (changed.boundBy(ref).length > 0) addEdge({ from: node.path, to: ref.to, kind: ref.kind, names: ref.names });
+    }
+  }
 
-  if (options.details) addUsages(nodes, deleted, baseGraph, headGraph, changed);
+  if (options.details) addUsages(nodes, deleted, baseGraph, headGraph, changed, lost);
 
   return {
     files: [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path)),
@@ -334,6 +343,57 @@ function keepEdge(from: FileNode, to: FileNode): boolean {
   );
 }
 
+/**
+ * Imports that worked at base and lead nowhere at head, though the importing file is the same.
+ *
+ * Where the import statement names the file (TypeScript), an import of a deleted file is
+ * broken as it stands. Where the analysis derived the import from the uses (bindings with
+ * lines), a use may simply resolve to another file now: a class that moved is not a class that
+ * is gone. So a use counts as lost only if nothing at head answers to its name on its line.
+ */
+class LostImports {
+  private readonly known = new Map<string, readonly ImportRef[]>();
+
+  constructor(
+    private readonly base: ProjectGraph,
+    private readonly head: ProjectGraph,
+    /** Where a base path lives at head. */
+    private readonly toHead: (path: string) => string,
+  ) {}
+
+  /** Lost uses of a file (by its path at head), as imports of the files that had the symbols. */
+  of(path: string): readonly ImportRef[] {
+    let result = this.known.get(path);
+    if (!result) this.known.set(path, (result = this.find(path)));
+    return result;
+  }
+
+  /** Whether an edge of the base graph to a deleted file still has a use behind it. */
+  isBroken(edge: Edge): boolean {
+    const derived = this.base.analyses
+      .get(edge.from)
+      ?.imports.some((ref) => ref.to === edge.to && ref.bindings.some(({ lines }) => lines !== undefined));
+    return !derived || this.of(edge.from).some((ref) => ref.to === this.toHead(edge.to));
+  }
+
+  private find(path: string): ImportRef[] {
+    const before = this.base.analyses.get(path)?.imports.filter((ref) => ref.bindings.some(({ lines }) => lines !== undefined));
+    if (!before?.length || this.base.contents.get(path) !== this.head.contents.get(path)) return [];
+    const key = (name: string, line: number): string => `${name.slice(name.lastIndexOf(".") + 1)}:${line}`;
+    const now = new Set<string>();
+    for (const { bindings } of this.head.analyses.get(path)?.imports ?? []) {
+      for (const { imported, lines = [] } of bindings) for (const line of lines) now.add(key(imported, line));
+    }
+    return before.flatMap((ref) => {
+      const bindings = ref.bindings.flatMap((binding) => {
+        const lines = (binding.lines ?? []).filter((line) => !now.has(key(binding.imported, line)));
+        return lines.length > 0 ? [{ ...binding, lines }] : [];
+      });
+      return bindings.length > 0 ? [{ ...ref, to: this.toHead(ref.to), names: bindings.map(({ imported }) => imported), bindings }] : [];
+    });
+  }
+}
+
 /** The symbols changed files modified or removed, and which of them an import binds. */
 class ChangedSymbols {
   private readonly names = new Map<string, Set<string>>();
@@ -342,6 +402,7 @@ class ChangedSymbols {
     nodes: ReadonlyMap<string, FileNode>,
     private readonly base: ReExports,
     private readonly head: ReExports,
+    private readonly analyses: ProjectGraph["analyses"],
     /** Where a base path lives at head. */
     private readonly toHead: (path: string) => string,
   ) {
@@ -351,11 +412,15 @@ class ChangedSymbols {
     }
   }
 
-  /** Changed symbols an import makes available, directly or through re-exporting files. */
+  /**
+   * Changed symbols an import makes available: directly, through re-exporting files, or through
+   * a symbol they stand in for (a method called by way of its interface).
+   */
   boundBy(ref: ImportRef): (WantedSymbol & { via: string[] })[] {
     if (this.names.size === 0) return [];
     const found: (WantedSymbol & { via: string[] })[] = [];
-    for (const { imported, local } of ref.bindings) {
+    for (const { imported, local, lines, exactLines } of ref.bindings) {
+      const at = lines ? { lines } : {};
       const exports = this.exportsOf(ref.to);
       if (imported === "*") {
         for (const [member, origin] of exports) {
@@ -367,7 +432,7 @@ class ChangedSymbols {
       const origin = exports.get(imported);
       if (!origin) {
         // Removed from a renamed file: neither side knows the name under the new path.
-        if (this.names.get(ref.to)?.has(imported)) found.push({ from: ref.to, symbol: imported, local, namespace: false, via: [] });
+        if (this.names.get(ref.to)?.has(imported)) found.push({ from: ref.to, symbol: imported, local, namespace: false, via: [], ...at });
         continue;
       }
       if (origin.symbol === "*") {
@@ -375,7 +440,15 @@ class ChangedSymbols {
           found.push({ from: origin.from, symbol, local, namespace: true, via: origin.via });
         }
       } else if (this.names.get(origin.from)?.has(origin.symbol)) {
-        found.push({ from: origin.from, symbol: origin.symbol, local, namespace: false, via: origin.via });
+        found.push({ from: origin.from, symbol: origin.symbol, local, namespace: false, via: origin.via, ...at });
+      }
+      // Only what stands in at head: an implementation that is gone was replaced by another.
+      const loose = lines?.filter((line) => !exactLines?.includes(line));
+      if (loose?.length === 0) continue;
+      for (const { file, symbol } of this.analyses.get(origin.from)?.standIns?.get(origin.symbol) ?? []) {
+        if (!this.names.get(file)?.has(symbol)) continue;
+        const via = file === origin.from ? origin.via : [...origin.via, origin.from];
+        found.push({ from: file, symbol, local, namespace: false, via, ...(loose ? { lines: loose } : {}) });
       }
     }
     return found;
@@ -407,23 +480,26 @@ function addUsages(
   baseGraph: ProjectGraph,
   headGraph: ProjectGraph,
   changed: ChangedSymbols,
+  lost: LostImports,
 ): void {
   for (const node of nodes.values()) {
     if (node.status === "deleted") continue;
     const text = headGraph.contents.get(node.path);
-    if (text === undefined) continue;
+    const adapter = adapterFor(node.path);
+    if (text === undefined || !adapter) continue;
 
     const refs = [...(headGraph.analyses.get(node.path)?.imports ?? [])];
     // An unchanged file importing a deleted one: its import only resolves at base.
     if (!isChanged(node.status)) {
-      refs.push(...(baseGraph.analyses.get(node.path)?.imports ?? []).filter((ref) => deleted.has(ref.to)));
+      const named = (ref: ImportRef): boolean => ref.bindings.every(({ lines }) => lines === undefined);
+      refs.push(...(baseGraph.analyses.get(node.path)?.imports ?? []).filter((ref) => deleted.has(ref.to) && named(ref)), ...lost.of(node.path));
     }
     const wanted = new Map<string, WantedSymbol>();
     for (const entry of refs.flatMap((ref) => changed.boundBy(ref))) {
       wanted.set(`${entry.from}\0${entry.symbol}\0${entry.local}\0${entry.member ?? ""}`, entry);
     }
 
-    const usages = findUsages(node.path, text, [...wanted.values()]);
+    const usages = adapter.findUsages(node.path, text, [...wanted.values()]);
     if (usages.length > 0) node.usages = usages;
   }
 }

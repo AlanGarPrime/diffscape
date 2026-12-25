@@ -1,4 +1,4 @@
-import type { ProjectGraph } from "../graph.js";
+import type { ProjectGraph } from "./graph.js";
 
 /** Where an export of a file is really defined. */
 export interface ExportOrigin {

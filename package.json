@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b && pnpm --filter @diffscape/render run bundle",
+    "build": "tsc -b && pnpm --filter @diffscape/core run grammars && pnpm --filter @diffscape/render run bundle",
     "clean": "node scripts/clean.mjs",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",

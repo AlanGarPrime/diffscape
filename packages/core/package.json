@@ -23,10 +23,15 @@
     "directory": "packages/core"
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b && pnpm run grammars",
+    "grammars": "node scripts/grammars.mjs"
   },
   "dependencies": {
     "@diffscape/schema": "workspace:*",
-    "typescript6": "npm:typescript@^6.0.3"
+    "typescript6": "npm:typescript@^6.0.3",
+    "web-tree-sitter": "0.27.3"
+  },
+  "devDependencies": {
+    "tree-sitter-c-sharp": "0.25.0"
   }
 }

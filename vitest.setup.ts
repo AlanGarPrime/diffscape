@@ -1,11 +1,15 @@
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
- * Builds packages/render/dist/viewer.bundle.js before the tests, with the same settings as
- * the package's "bundle" script, so `pnpm test` works without `pnpm build`.
+ * Puts what the sources read from dist in place before the tests, so `pnpm test` works
+ * without `pnpm build`: the C# grammar of core, and packages/render/dist/viewer.bundle.js,
+ * built with the same settings as the package's "bundle" script.
  */
 export default async function setup(): Promise<void> {
+  execFileSync(process.execPath, [fileURLToPath(new URL("./packages/core/scripts/grammars.mjs", import.meta.url))]);
+
   const render = new URL("./packages/render/", import.meta.url);
   // esbuild is a dev dependency of the render package, not of the root.
   const requireFromRender = createRequire(new URL("package.json", render));

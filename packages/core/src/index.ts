@@ -17,4 +17,4 @@ export {
   type ModuleSet,
 } from "./modules.js";
 export { buildModuleReport, type BuildModuleReportOptions } from "./module-report.js";
-export { languageOf } from "./typescript/analyze.js";
+export { languageOf } from "./languages.js";

@@ -1,7 +1,7 @@
 # @diffscape/core
 
-Analysis engine: `buildPrMap` and `buildProjectIndex` (TypeScript and JavaScript, read from
-git) and the module descriptions. Runs in Node.js. The map's types and queries are in
+Analysis engine: `buildPrMap` and `buildProjectIndex` (TypeScript, JavaScript and C#,
+read from git) and the module descriptions. Runs in Node.js. The map's types and queries are in
 `@diffscape/schema`, which browsers can use; this package re-exports them.
 
 ```ts
