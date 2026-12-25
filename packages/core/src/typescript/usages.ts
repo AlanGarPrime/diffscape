@@ -1,10 +1,8 @@
 import ts from "typescript6";
 import type { SymbolUsage } from "@diffscape/schema";
 import type { WantedSymbol } from "../language.js";
+import { usageAt } from "../usage-lines.js";
 import { scriptKind } from "./analyze.js";
-
-const MAX_LINES_PER_SYMBOL = 20;
-const MAX_LINE_LENGTH = 200;
 
 /**
  * Lines of a file that reference the wanted symbols — calls, JSX tags, type references,
@@ -47,21 +45,7 @@ export function findUsages(path: string, text: string, wanted: readonly WantedSy
   };
   visit(source);
 
-  const lines = text.split(/\r?\n/);
-  const usages: SymbolUsage[] = [];
-  for (const entry of wanted) {
-    const found = hits.get(entry);
-    if (!found) continue;
-    const sorted = [...found].sort((a, b) => a - b);
-    const usage: SymbolUsage = {
-      from: entry.from,
-      symbol: entry.symbol,
-      lines: sorted.slice(0, MAX_LINES_PER_SYMBOL).map((line) => ({ line, text: clip((lines[line - 1] ?? "").trim()) })),
-    };
-    if (sorted.length > MAX_LINES_PER_SYMBOL) usage.more = sorted.length - MAX_LINES_PER_SYMBOL;
-    usages.push(usage);
-  }
-  return usages;
+  return wanted.flatMap((entry) => usageAt(entry, hits.get(entry) ?? [], text) ?? []);
 }
 
 /** Identifiers that name a member (`obj.name`, `{ name: 1 }`) rather than reference a binding. */
@@ -85,8 +69,4 @@ function isMemberName(node: ts.Identifier): boolean {
     return parent.name === node;
   }
   return false;
-}
-
-function clip(text: string): string {
-  return text.length <= MAX_LINE_LENGTH ? text : `${text.slice(0, MAX_LINE_LENGTH - 1)}…`;
 }

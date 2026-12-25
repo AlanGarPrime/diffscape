@@ -2,7 +2,7 @@
 
 Change maps for reviewing large, AI-written pull requests: which files changed, what depends
 on them, which exported symbols changed and who uses them, grouped in a review order.
-TypeScript and JavaScript projects. Needs Node.js 24 or later and git.
+TypeScript, JavaScript and C# (.NET, Unity) projects. Needs Node.js 24 or later and git.
 
 ```sh
 # the interactive map of your branch, as one HTML file

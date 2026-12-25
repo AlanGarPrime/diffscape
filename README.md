@@ -7,7 +7,7 @@ of the file structure that shows only the affected paths, the dependency links b
 them, which exported symbols changed, which unchanged files are indirectly affected, and
 a suggested review order grouped by intent.
 
-> **Status: pre-alpha (stage 4).** For TypeScript/JavaScript projects on GitHub: a GitHub
+> **Status: pre-alpha (stage 4).** For TypeScript/JavaScript and C# (.NET, Unity) projects on GitHub: a GitHub
 > Action maps every pull request — a comment with a preview, a Checks summary and an
 > interactive HTML map — and Claude Code skills describe the project's modules and add the
 > review order. See [docs/design.md](docs/design.md) for the design and the roadmap.

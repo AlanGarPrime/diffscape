@@ -1,7 +1,7 @@
 import { Git } from "./git.js";
 import type { Edge, ProjectIndex } from "@diffscape/schema";
 import type { FileAnalysis } from "./language.js";
-import { analyzeSnapshot, languageOf, needsContent } from "./languages.js";
+import { analyzeSnapshot, languageOf, loadLanguages, needsContent } from "./languages.js";
 import { loadSnapshot, type Snapshot } from "./snapshot.js";
 
 /** Dependency graph of one commit. */
@@ -33,7 +33,9 @@ export function graphFromSnapshot(snapshot: Snapshot): ProjectGraph {
 }
 
 export async function loadGraph(git: Git, sha: string): Promise<ProjectGraph> {
-  return graphFromSnapshot(await loadSnapshot(git, sha, needsContent));
+  const snapshot = await loadSnapshot(git, sha, needsContent);
+  await loadLanguages(snapshot.contents.keys());
+  return graphFromSnapshot(snapshot);
 }
 
 export function toProjectIndex(graph: ProjectGraph): ProjectIndex {

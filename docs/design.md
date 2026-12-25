@@ -32,7 +32,7 @@ Non-goals: replacing code review, judging code quality, running AI in CI.
 | Granularity (v1) | Files + changed exported symbols; no call graph |
 | Per-PR data | JSON in a service branch of the same repo (`diffscape-data`, `prs/<number>.json`) |
 | Where reviewers see it | PR comment with a Mermaid preview and a link to the interactive HTML map, Checks summary; later a Chrome/Edge extension and a React component for the owner's project-management system |
-| Languages | TypeScript/JavaScript first; Python, C#, Go later |
+| Languages | TypeScript/JavaScript first, then C# (.NET, Unity); Python and Go later |
 | First milestone | CLI → CI → PR comment on the pilot project |
 
 ## Architecture
@@ -342,9 +342,62 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
   ([language.ts](../packages/core/src/language.ts)): which files are sources, configs and
   tests, what a file imports and exports, where it uses a symbol. Comparing commits,
   re-exports, impact and signals only see its answers. Adapters are listed in
-  [languages.ts](../packages/core/src/languages.ts); TypeScript/JavaScript is the first.
-- C# is next (the owner's priority), then Python and Go, all with tree-sitter: it needs no SDK
-  in CI. An adapter that is not sure leaves a dependency out.
+  [languages.ts](../packages/core/src/languages.ts); Python and Go are next. An adapter that
+  is not sure leaves a dependency out.
+
+### C#
+
+[packages/core/src/csharp/](../packages/core/src/csharp/). Parsed with tree-sitter, because
+Roslyn would need the .NET SDK in CI and Unity's own assemblies. Syntax alone does not say what
+`player.Hit()` calls, so the adapter resolves names itself:
+
+- **Two passes.** First every file's declarations, then, with all types known, what each file
+  uses. Files are parsed twice: the syntax trees of a big project do not fit in memory together.
+- **Names** follow C#'s rules: nested types, namespaces from the inside out, `using`, aliases,
+  `global using`, `using static`. A name that fits two types resolves to neither.
+- **Types of expressions** come from declarations, plus a short list of library calls whose
+  result is plain from the call (`GetComponent<T>()`, LINQ, collections, `await`, Entity
+  Framework's queries and `EntityTypeBuilder<T>`, `Configure<T>`, FluentValidation's `RuleFor`).
+  `x => …` and `out var x` take their types from the method they are passed to. A receiver of
+  unknown type gives no dependency. The exception is an extension method that no ordinary
+  member of the project shares its name with.
+- **Symbols**: a type (its declaration line, constructors, operators; an enum as a whole) and
+  each non-private member as `Type.Member`, overloads together, with the private members it
+  uses. Private members nobody in the type uses are symbols too: Unity calls `Update` by name.
+  So are `[SerializeField]` fields, whose values live in scenes. The parameters of a record are
+  properties: turning a class into `record Order(int Id)` removes nothing.
+- **Dependencies** point at the file that declares the member. An override or implementation
+  uses the member it fulfils.
+- **Stand-ins.** A call through an interface depends on the interface, but the implementation is
+  what runs. The analysis lists the implementations and overrides of each member
+  (`FileAnalysis.standIns`), and the map leads a change in one of them to those calls the way it
+  follows re-exports: by way of the interface's file. No edge is drawn from the caller to the
+  implementation, since the code has no such dependency; an edge would also report false
+  dependencies between modules. Implementations in tests do not count, a member with more
+  than three gets none (a call to `ICommand.Run` says nothing about one command), and
+  `base.Die()` means the base member only.
+- **Assemblies**: `.asmdef` files (references by name or GUID) limit what a script can see;
+  so do `.csproj` files with their `ProjectReference` items, transitively. Without either the
+  repository is one assembly.
+- **Project files** ([projects.ts](../packages/core/src/csharp/projects.ts)) are read as text,
+  without MSBuild: references, `<Using Include="…" />`, the namespaces `ImplicitUsings` opens for
+  the project's SDK, files compiled from other folders, shared
+  `.props`/`.targets`/`.projitems`, the nearest `Directory.Build.*`. Conditions are ignored. When a
+  reference depends on an unknown property, the project may use everything. The `.csproj` files
+  Unity generates are skipped.
+- **`#if`**: both branches are read, unless they do not parse together.
+- The import is derived from the uses, so its bindings carry lines. When an unchanged file's
+  use leads nowhere at head, the map takes it from base (`LostImports` in
+  [pr-map.ts](../packages/core/src/pr-map.ts)): that is how a removed method finds its callers.
+- Not done: scenes and prefabs (they refer to scripts by GUID, and to methods by name in
+  UnityEvents); `.meta` files appear as ordinary changed files; C# inside `.razor`, `.cshtml`
+  and `.xaml` files is not read.
+- The grammar is a dev dependency whose `.wasm` is copied into `dist/grammars`: its package has
+  an install script, which would stop `pnpm add diffscape` for users.
+- Checked on the history of dotnet/eShop and Unity's Boss Room. Their main branches compile, so
+  every "removed but still used" on them is a false alarm: 138 changes gave none. Names
+  declared once in a project, searched for as plain text, show what the resolver misses.
+- Speed: 1.6–2 s per MB of C# for both commits together, most of it in the parser.
 
 ## Packages
 
@@ -373,7 +426,7 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 | 4b ✅ | `init`, `modules`, module descriptions, skills `diffscape:init` and `diffscape:describe` | Files on the pilot's map carry their module (pilot PR #5; released in 0.3.0) |
 | 5 (postponed) | Chrome/Edge extension | The map shows on the GitHub PR page |
 | 6 | React component | The map renders as a tab in the project-management system |
-| 7 | Python, C#, Go | Maps for projects in those languages |
+| 7 | C# (done), Python, Go | Maps for projects in those languages |
 
 Stages 0–4 make the first usable version.
 

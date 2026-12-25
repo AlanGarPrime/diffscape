@@ -2,6 +2,8 @@ packages:
   - packages/*
 
 # Install scripts of dependencies stay blocked (pnpm's default). esbuild works without its
-# postinstall: the binary comes from its per-platform optional package.
+# postinstall: the binary comes from its per-platform optional package. Of tree-sitter-c-sharp
+# only the ready-made .wasm file is used, so its native module is never built.
 allowBuilds:
   esbuild: false
+  tree-sitter-c-sharp: false

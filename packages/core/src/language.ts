@@ -12,12 +12,14 @@ import type { Snapshot } from "./snapshot.js";
 export interface LanguageAdapter {
   /** Language id by file extension (lower case, with the dot), e.g. `{ ".ts": "typescript" }`. */
   readonly extensions: Readonly<Record<string, string>>;
-  /** Files that are not sources but steer the analysis: `tsconfig.json`, `*.csproj`. */
+  /** Files that are not sources but steer the analysis: `tsconfig.json`, `*.asmdef`. */
   isConfig(path: string): boolean;
   /** Whether a source file holds tests, by the language's conventions. */
   isTest(path: string): boolean;
   /** Tests that belong to a file by their name alone, such as `engine.test.ts` next to `engine.ts`. */
   testsOf(path: string, files: ReadonlySet<string>): string[];
+  /** Gets the parser ready. Called before `analyze`, and only when a commit has such files. */
+  load?(): Promise<void>;
   /** Imports and exports of every source file of this language in the snapshot. */
   analyze(snapshot: Snapshot): Map<string, FileAnalysis>;
   /** Lines of a file that use the wanted symbols, without the import statements themselves. */
@@ -29,6 +31,11 @@ export interface FileAnalysis {
   language: string;
   imports: ImportRef[];
   exports: ExportedSymbol[];
+  /**
+   * Symbols of this file that others stand in for when the program runs, such as an interface
+   * method and its implementations: whoever uses the one may get the other.
+   */
+  standIns?: ReadonlyMap<string, readonly { file: string; symbol: string }[]>;
 }
 
 export interface ImportRef {
@@ -53,6 +60,13 @@ export interface ReExport {
 export interface ImportBinding {
   imported: string;
   local: string;
+  /**
+   * Lines that use it. For languages where the names in the import do not tell: C# imports
+   * whole namespaces, so its analysis finds the uses first and derives the dependency.
+   */
+  lines?: readonly number[];
+  /** Those of the lines that mean this very symbol and none of its stand-ins, as `base.Die()`. */
+  exactLines?: readonly number[];
 }
 
 export interface ExportedSymbol {
@@ -76,4 +90,6 @@ export interface WantedSymbol {
   namespace: boolean;
   /** The symbol's name in the namespace, when a re-export renamed it. Default: `symbol`. */
   member?: string;
+  /** The binding's lines, when the analysis already knows them. */
+  lines?: readonly number[];
 }

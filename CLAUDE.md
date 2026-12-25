@@ -13,7 +13,7 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 
 - Package manager is **pnpm**. Never use npm/npx (owner preference).
 - `pnpm build` = `tsc -b` over the workspace (project references in [tsconfig.json](tsconfig.json)),
-  then esbuild bundles the browser viewer into `packages/render/dist/viewer.bundle.js`.
+  then the C# grammar is copied into core's `dist`, and esbuild bundles the browser viewer into `packages/render/dist/viewer.bundle.js`.
 - `pnpm test` = vitest over `packages/**/*.test.ts`. [vitest.config.ts](vitest.config.ts) aliases
   the workspace packages to their sources and [vitest.setup.ts](vitest.setup.ts) bundles the
   viewer first, so tests need no build. Most core tests build real git repositories in the
@@ -41,7 +41,10 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 - What depends on a programming language goes behind `LanguageAdapter`
   ([language.ts](packages/core/src/language.ts), registered in
   [languages.ts](packages/core/src/languages.ts)); graph, map and signals must not know which
-  language a file is in.
+  language a file is in. C# (`packages/core/src/csharp/`) resolves names without a compiler:
+  when unsure it must return nothing, never a guess. A caller of an interface member gets no
+  edge to the implementation; that link goes through `standIns`. Its grammar is copied from a dev
+  dependency into `packages/core/dist/grammars` by `pnpm build` and by the test setup.
 - Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
   Two deliberate exceptions in the CLI: `diffscape init` writes files, and `diffscape modules`
   reads module descriptions from the working tree so skills can check them before a commit.
