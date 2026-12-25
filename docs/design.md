@@ -335,10 +335,16 @@ moved to each new `v0.x.y` release; `@main` is for trying unreleased changes onl
 - Kinds: `hook` (`use*`), `component` (PascalCase function, arrow or `forwardRef`/`memo` in
   `.tsx`/`.jsx`), `function`, `class`, `interface`, `type`, `enum`, `variable`, `other`.
 - Impact: unchanged importers of changed (and deleted) files, hop by hop, depth 1 by default.
-  Re-exporting files are looked through ([reexports.ts](../packages/core/src/typescript/reexports.ts)):
+  Re-exporting files are looked through ([reexports.ts](../packages/core/src/reexports.ts)):
   a file that gets a changed symbol from an `index.ts` is shown at its real distance together
   with the files in between, while other importers of that `index.ts` stay off the map.
-- Other languages through a language-adapter interface, implemented with tree-sitter.
+- Everything that depends on the language is behind one interface, `LanguageAdapter`
+  ([language.ts](../packages/core/src/language.ts)): which files are sources, configs and
+  tests, what a file imports and exports, where it uses a symbol. Comparing commits,
+  re-exports, impact and signals only see its answers. Adapters are listed in
+  [languages.ts](../packages/core/src/languages.ts); TypeScript/JavaScript is the first.
+- C# is next (the owner's priority), then Python and Go, all with tree-sitter: it needs no SDK
+  in CI. An adapter that is not sure leaves a dependency out.
 
 ## Packages
 

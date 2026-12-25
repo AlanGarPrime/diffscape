@@ -1,11 +1,11 @@
 import { changedExports, isChanged, usersOf, type Edge, type PrMap, type ReviewSignal } from "@diffscape/schema";
 import type { ProjectGraph } from "./graph.js";
+import { adapterFor, isTestFile } from "./languages.js";
 import type { ModuleIndex } from "./modules.js";
 
 /** From this many importing files on, a changed file counts as widely used. */
 const WIDELY_USED = 10;
 const MAX_SIGNALS = 50;
-const TEST_FILE = /(^|\/)(__tests__|tests?)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 /**
  * What the code alone says about where to look, without an agent. Each signal must be rare
@@ -31,11 +31,11 @@ export function findSignals(
         signals.push({ kind: "removed-export-used", path: file.path, symbol: symbol.name, users: users.map((user) => user.path) });
       }
     }
-    if (file.status === "deleted" || TEST_FILE.test(file.path)) continue;
+    if (file.status === "deleted" || isTestFile(file.path)) continue;
 
     const importers = [...new Set((headGraph.incoming.get(file.path) ?? []).map((edge) => edge.from))];
     // Only files that have tests: "no tests at all" is the project's choice, not this PR's news.
-    const tests = [...new Set([...importers.filter((path) => TEST_FILE.test(path)), ...siblingTests(file.path, headGraph)])].sort();
+    const tests = [...new Set([...importers.filter(isTestFile), ...(adapterFor(file.path)?.testsOf(file.path, headGraph.files) ?? [])])].sort();
     const runs = exports.some((symbol) => symbol.kind !== "interface" && symbol.kind !== "type");
     if (runs && tests.length > 0 && !tests.some((path) => changed.has(path))) {
       signals.push({ kind: "tests-unchanged", path: file.path, tests });
@@ -64,11 +64,4 @@ function newModuleDependencies(baseGraph: ProjectGraph, headGraph: ProjectGraph,
   return [...pairs(headGraph)]
     .filter(([key]) => !before.has(key))
     .map(([, { from, to, edge }]) => ({ kind: "module-dependency", path: edge.from, from, to, target: edge.to }));
-}
-
-/** `engine.test.ts` next to `engine.ts`. */
-function siblingTests(path: string, graph: ProjectGraph): string[] {
-  const match = /^(.*)\.([cm]?[jt]sx?)$/.exec(path);
-  if (!match) return [];
-  return ["test", "spec"].flatMap((kind) => ["ts", "tsx", "js", "jsx"].map((ext) => `${match[1]}.${kind}.${ext}`)).filter((name) => graph.files.has(name));
 }

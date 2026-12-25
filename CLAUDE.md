@@ -38,6 +38,10 @@ Pilot project: `../web-audio-api-lab-react` (React + Vite + TS, pnpm, GitHub).
 - Analysis imports TypeScript 6 as `typescript6` (npm alias); the build uses TypeScript 7.
   Never `import ... from "typescript"` in package code: in a user's project that may resolve
   to their TypeScript 7, which has no compiler API.
+- What depends on a programming language goes behind `LanguageAdapter`
+  ([language.ts](packages/core/src/language.ts), registered in
+  [languages.ts](packages/core/src/languages.ts)); graph, map and signals must not know which
+  language a file is in.
 - Analysis reads commits through [git.ts](packages/core/src/git.ts), never the working tree.
   Two deliberate exceptions in the CLI: `diffscape init` writes files, and `diffscape modules`
   reads module descriptions from the working tree so skills can check them before a commit.

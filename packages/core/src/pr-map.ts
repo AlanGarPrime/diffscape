@@ -13,10 +13,10 @@ import {
   type PrMap,
   type SymbolChange,
 } from "@diffscape/schema";
-import { languageOf, type ExportedSymbol, type ImportRef } from "./typescript/analyze.js";
+import type { ExportedSymbol, ImportRef, WantedSymbol } from "./language.js";
+import { adapterFor, languageOf } from "./languages.js";
+import { ReExports, type ExportOrigin } from "./reexports.js";
 import { findSignals } from "./signals.js";
-import { ReExports, type ExportOrigin } from "./typescript/reexports.js";
-import { findUsages, type WantedSymbol } from "./typescript/usages.js";
 
 /** Most diff lines kept for one file; the rest is on the code host. */
 export const MAX_FILE_DIFF_LINES = 400;
@@ -411,7 +411,8 @@ function addUsages(
   for (const node of nodes.values()) {
     if (node.status === "deleted") continue;
     const text = headGraph.contents.get(node.path);
-    if (text === undefined) continue;
+    const adapter = adapterFor(node.path);
+    if (text === undefined || !adapter) continue;
 
     const refs = [...(headGraph.analyses.get(node.path)?.imports ?? [])];
     // An unchanged file importing a deleted one: its import only resolves at base.
@@ -423,7 +424,7 @@ function addUsages(
       wanted.set(`${entry.from}\0${entry.symbol}\0${entry.local}\0${entry.member ?? ""}`, entry);
     }
 
-    const usages = findUsages(node.path, text, [...wanted.values()]);
+    const usages = adapter.findUsages(node.path, text, [...wanted.values()]);
     if (usages.length > 0) node.usages = usages;
   }
 }

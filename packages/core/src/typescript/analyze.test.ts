@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { snapshotFromFiles } from "../snapshot.js";
-import { analyzeTypeScript, fingerprint, needsContent } from "./analyze.js";
+import { analyzeTypeScript, fingerprint } from "./analyze.js";
 
 function analyze(files: Record<string, string>) {
   return analyzeTypeScript(snapshotFromFiles(files));
@@ -187,12 +187,5 @@ describe("analyzeTypeScript imports", () => {
       "src/lib/index.ts": "export const c = 1;",
     });
     expect(result.get("src/a.ts")?.imports.map((item) => item.to)).toEqual(["src/b.ts", "src/lib/index.ts"]);
-  });
-});
-
-describe("needsContent", () => {
-  it("selects sources and project configs only", () => {
-    expect(["a.ts", "b.tsx", "c.mjs", "tsconfig.json", "tsconfig.app.json", "pkg/package.json"].every(needsContent)).toBe(true);
-    expect(["README.md", "logo.svg", "styles.css", "data.json"].some(needsContent)).toBe(false);
   });
 });

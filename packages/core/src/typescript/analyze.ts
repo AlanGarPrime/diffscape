@@ -3,13 +3,14 @@ import { posix } from "node:path";
 // TypeScript 6 is the last release with the in-process compiler API (TypeScript 7 is native).
 import ts from "typescript6";
 import type { EdgeKind, SymbolKind } from "@diffscape/schema";
+import type { ExportedSymbol, FileAnalysis, ImportBinding, ImportRef, ReExport } from "../language.js";
 import type { Snapshot } from "../snapshot.js";
 import { WorkspacePackages } from "./workspace.js";
 
 /** Virtual absolute root under which snapshot paths are presented to the compiler. */
 const ROOT = "/repo";
 
-const LANGUAGE_BY_EXTENSION: Record<string, string> = {
+export const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".ts": "typescript",
   ".tsx": "typescript",
   ".mts": "typescript",
@@ -22,58 +23,13 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
 
 const CONFIG_RE = /(^|\/)(tsconfig|jsconfig)(\.[^/]*)?\.json$/;
 
-export function languageOf(path: string): string | undefined {
+function languageOf(path: string): string | undefined {
   return LANGUAGE_BY_EXTENSION[posix.extname(path).toLowerCase()];
 }
 
-/** Files whose contents the analysis needs: sources, tsconfig/jsconfig files, package.json. */
-export function needsContent(path: string): boolean {
-  return (
-    languageOf(path) !== undefined ||
-    CONFIG_RE.test(path) ||
-    path === "package.json" ||
-    path.endsWith("/package.json")
-  );
-}
-
-export interface ImportRef {
-  /** Repository path of the imported file. */
-  to: string;
-  kind: EdgeKind;
-  names: string[];
-  /** Local names the import binds: `import { a as b }` → { imported: "a", local: "b" }; namespaces use "*". */
-  bindings: ImportBinding[];
-  /**
-   * What this file passes on from there: `export { a as b } from` → { imported: "a", exported:
-   * "b" }; `export * from` → "*", "*"; `export * as ns from` → "*", "ns".
-   */
-  reExports?: ReExport[];
-}
-
-export interface ReExport {
-  imported: string;
-  exported: string;
-}
-
-export interface ImportBinding {
-  imported: string;
-  local: string;
-}
-
-export interface ExportedSymbol {
-  name: string;
-  kind: SymbolKind;
-  /** Fingerprint of the declaration's tokens; ignores comments and formatting. */
-  hash: string;
-  /** Source of the definition: the declaration, then the private helpers it uses. */
-  text: string;
-}
-
-export interface FileAnalysis {
-  path: string;
-  language: string;
-  imports: ImportRef[];
-  exports: ExportedSymbol[];
+/** tsconfig/jsconfig files and package.json: they decide where an import leads. */
+export function isConfig(path: string): boolean {
+  return CONFIG_RE.test(path) || path === "package.json" || path.endsWith("/package.json");
 }
 
 /** Resolves and parses every TypeScript/JavaScript file of a snapshot. */

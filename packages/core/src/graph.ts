@@ -1,7 +1,8 @@
 import { Git } from "./git.js";
 import type { Edge, ProjectIndex } from "@diffscape/schema";
+import type { FileAnalysis } from "./language.js";
+import { analyzeSnapshot, languageOf, needsContent } from "./languages.js";
 import { loadSnapshot, type Snapshot } from "./snapshot.js";
-import { analyzeTypeScript, languageOf, needsContent, type FileAnalysis } from "./typescript/analyze.js";
 
 /** Dependency graph of one commit. */
 export interface ProjectGraph {
@@ -17,7 +18,7 @@ export interface ProjectGraph {
 }
 
 export function graphFromSnapshot(snapshot: Snapshot): ProjectGraph {
-  const analyses = analyzeTypeScript(snapshot);
+  const analyses = analyzeSnapshot(snapshot);
   const outgoing = new Map<string, Edge[]>();
   const incoming = new Map<string, Edge[]>();
   for (const analysis of analyses.values()) {

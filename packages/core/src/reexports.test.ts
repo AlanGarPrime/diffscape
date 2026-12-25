@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { graphFromSnapshot } from "../graph.js";
-import { buildPrMap } from "../pr-map.js";
+import { graphFromSnapshot } from "./graph.js";
+import { buildPrMap } from "./pr-map.js";
 import type { PrMap } from "@diffscape/schema";
-import { snapshotFromFiles } from "../snapshot.js";
-import { GitFixture } from "../test-utils/git-fixture.js";
+import { snapshotFromFiles } from "./snapshot.js";
+import { GitFixture } from "./test-utils/git-fixture.js";
 import { ReExports } from "./reexports.js";
 
 let fixture: GitFixture | undefined;
